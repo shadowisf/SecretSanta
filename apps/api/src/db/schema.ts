@@ -26,6 +26,8 @@ export const rounds = sqliteTable(
     theme: text("theme").notNull(),
     budget: text("budget").notNull().default(""),
     exchangeDate: text("exchange_date").notNull(),
+    /** Planned day names get drawn (ISO date). Null for rounds made before this existed. */
+    drawDate: text("draw_date"),
     status: text("status").$type<RoundStatus>().notNull().default("draft"),
     createdAt: integer("created_at").notNull(),
   },
@@ -58,8 +60,9 @@ export const assignments = sqliteTable(
   ],
 );
 
-export const hints = sqliteTable(
-  "hints",
+/** Each person's answer to a draft round: joining (true) or skipping for now (false). */
+export const rsvps = sqliteTable(
+  "rsvps",
   {
     roundId: text("round_id")
       .notNull()
@@ -67,10 +70,10 @@ export const hints = sqliteTable(
     personId: text("person_id")
       .notNull()
       .references(() => people.id, { onDelete: "cascade" }),
-    text: text("text").notNull(),
+    joining: integer("joining", { mode: "boolean" }).notNull(),
     updatedAt: integer("updated_at").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.roundId, t.personId] }), index("hints_person").on(t.personId)],
+  (t) => [primaryKey({ columns: [t.roundId, t.personId] }), index("rsvps_person").on(t.personId)],
 );
 
 /** Failed admin logins per IP, for brute-force protection. */
