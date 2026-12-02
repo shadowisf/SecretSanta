@@ -20,6 +20,7 @@ export function RoundTab({ onError }: { onError: (err: unknown) => void }) {
   const [assignments, setAssignments] = useState<AdminAssignment[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const report = useCallback(
     (err: unknown) => {
@@ -53,17 +54,23 @@ export function RoundTab({ onError }: { onError: (err: unknown) => void }) {
     void load();
   }, [load]);
 
-  /** Runs an action, shows its error if any, then reloads everything. */
+  /**
+   * Runs an action, reloads everything, then shows its message or error. Buttons stay locked
+   * until the reload lands, so the screen never says "drawn" next to a live Draw button.
+   */
   async function act(fn: () => Promise<string | void>) {
     setError("");
     setNotice("");
+    setBusy(true);
+    let message: string | void = undefined;
     try {
-      const message = await fn();
-      if (message) setNotice(message);
+      message = await fn();
     } catch (err) {
       report(err);
     }
     await load();
+    if (message) setNotice(message);
+    setBusy(false);
   }
 
   const drawMessage = (res: DrawResponse) =>
@@ -76,7 +83,8 @@ export function RoundTab({ onError }: { onError: (err: unknown) => void }) {
   }
 
   return (
-    <div>
+    // A disabled fieldset disables every button and input inside it while an action runs.
+    <fieldset disabled={busy} aria-busy={busy} className="contents">
       {error && <ErrorBox error={error} />}
       {notice && (
         <p role="status" className="mb-5 rounded-xl bg-pine/10 px-4 py-2 font-bold text-pine">
@@ -246,7 +254,7 @@ export function RoundTab({ onError }: { onError: (err: unknown) => void }) {
           )}
         </>
       )}
-    </div>
+    </fieldset>
   );
 }
 
