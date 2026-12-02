@@ -98,7 +98,7 @@ All routes live under `/santa`.
 - The admin password is a Wrangler secret (`ADMIN_PASSWORD`), compared in constant time.
 - The admin session is an HMAC-signed cookie (`SESSION_SECRET`, **at least 32 characters**). It is `HttpOnly`, `Secure`, `SameSite=Lax` and lasts 7 days.
 - Login is rate-limited to 5 failed attempts per IP every 15 minutes.
-- Personal tokens are 32 random bytes. Every response sends `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex` and `Cache-Control: no-store`, because tokens live in URLs.
+- Personal tokens are 32 random bytes. Because tokens live in URLs, every page and API response sends `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`, and API responses are never cached (`Cache-Control: no-store`).
 - Public routes never reveal anyone else's pairing.
 
 ---
