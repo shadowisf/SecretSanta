@@ -15,7 +15,7 @@ import { Button, Heart, PaperCard } from "../Craft";
 export function formatExchangeDate(isoDate: string) {
   const date = new Date(`${isoDate}T12:00:00`);
   if (Number.isNaN(date.getTime())) return isoDate;
-  return date.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  return date.toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long" });
 }
 
 /** Three gift ideas that stay the same for this giftee across reloads. */
@@ -145,7 +145,7 @@ function HintEditor({ token, initial }: { token: string; initial: string | null 
           Leave a hint for your Secret Santa
         </label>
         <p className="mt-1 mb-4 text-center text-sm text-ink-soft">
-          Whoever drew you will see this. Things you love, colours, hobbies…
+          Whoever drew you will see this. Things you love, colors, hobbies…
         </p>
         <textarea
           id="hint"

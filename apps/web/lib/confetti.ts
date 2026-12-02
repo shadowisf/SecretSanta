@@ -2,7 +2,7 @@ const COLORS = ["#C8414B", "#2F5D50", "#E2A73B", "#FDF6EC", "#D9B98C"];
 const HEART =
   "M167 72c19-38 37-56 75-56 42 0 76 33 76 75 0 76-76 151-151 227-76-76-151-151-151-227 0-42 33-75 75-75 38 0 57 18 76 56z";
 
-/** A burst of paper hearts and confetti in the palette colours. Does nothing for reduced motion. */
+/** A burst of paper hearts and confetti in the palette colors. Does nothing for reduced motion. */
 export async function celebrate() {
   const { default: confetti } = await import("canvas-confetti");
   const heart = confetti.shapeFromPath({ path: HEART });

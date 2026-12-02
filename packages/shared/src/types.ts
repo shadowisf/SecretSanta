@@ -78,3 +78,10 @@ export interface DrawResponse {
   /** Giver→receiver pairs that repeat last round (0 unless unavoidable). */
   repeats: number;
 }
+
+/** GET /santa/admin/session */
+export interface SessionResponse {
+  ok: true;
+  /** True on the local dev server when .dev.vars sets DEV_AUTO_LOGIN=true (no password needed). */
+  devAutoLogin: boolean;
+}

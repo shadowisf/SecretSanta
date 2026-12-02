@@ -57,7 +57,11 @@ export function endSession(c: Context<AppEnv>): void {
   deleteCookie(c, SESSION_COOKIE, { path: "/", secure: true });
 }
 
+/** True only when `.dev.vars` sets DEV_AUTO_LOGIN=true, which the local dev server reads. */
+export const devAutoLogin = (c: Context<AppEnv>) => c.env.DEV_AUTO_LOGIN === "true";
+
 export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (devAutoLogin(c)) return next();
   const ok = await verifySession(sessionSecret(c), getCookie(c, SESSION_COOKIE), Date.now());
   if (!ok) fail(401, "Please log in");
   await next();

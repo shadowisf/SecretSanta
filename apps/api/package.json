@@ -7,7 +7,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test": "vitest run",
-    "typecheck": "wrangler types --check && tsc -p tsconfig.json",
+    "typecheck": "wrangler types && tsc -p tsconfig.json",
     "cf-typegen": "wrangler types",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply secret-santa-db --local",

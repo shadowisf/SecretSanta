@@ -11,6 +11,7 @@ import {
   type AdminAssignment,
   type AdminPerson,
   type DrawResponse,
+  type SessionResponse,
 } from "@santa/shared";
 import { assignments, hints, people, rounds } from "../db/schema";
 import type { AppEnv } from "../env";
@@ -18,7 +19,7 @@ import { newId, randomToken, timingSafeEqualStrings } from "../lib/crypto";
 import { fail, parseJson } from "../lib/http";
 import { clearFailedLogins, isLoginBlocked, recordFailedLogin } from "../lib/rateLimit";
 import { getAdminRound, getOpenRound, getRoundOr404, listRounds, performDraw } from "../lib/rounds";
-import { endSession, requireAdmin, startSession } from "../lib/session";
+import { devAutoLogin, endSession, requireAdmin, startSession } from "../lib/session";
 
 export const adminRoutes = new Hono<AppEnv>();
 
@@ -54,7 +55,9 @@ adminRoutes.post("/logout", (c) => {
 
 adminRoutes.use("*", requireAdmin);
 
-adminRoutes.get("/session", (c) => c.json({ ok: true }));
+adminRoutes.get("/session", (c) =>
+  c.json({ ok: true, devAutoLogin: devAutoLogin(c) } satisfies SessionResponse),
+);
 
 // People
 

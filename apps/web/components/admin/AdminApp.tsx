@@ -1,27 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { SessionResponse } from "@santa/shared";
 import { api, ApiError } from "@/lib/api";
 import { TapeLabel } from "../Craft";
-import { HistoryTab } from "./HistoryTab";
 import { LoginForm } from "./LoginForm";
 import { PeopleTab } from "./PeopleTab";
-import { RoundTab } from "./RoundTab";
+import { RoundsTab } from "./RoundsTab";
 
 const TABS = [
-  { id: "round", label: "This month" },
+  { id: "rounds", label: "Rounds" },
   { id: "people", label: "People" },
-  { id: "history", label: "History" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
 export function AdminApp() {
   const [auth, setAuth] = useState<"checking" | "in" | "out">("checking");
-  const [tab, setTab] = useState<TabId>("round");
+  const [tab, setTab] = useState<TabId>("rounds");
+  // On the local dev server (.dev.vars DEV_AUTO_LOGIN=true) the API skips the password entirely.
+  const [devAutoLogin, setDevAutoLogin] = useState(false);
 
   const check = useCallback(async () => {
     try {
-      await api("/admin/session");
+      const session = await api<SessionResponse>("/admin/session");
+      setDevAutoLogin(session.devAutoLogin);
       setAuth("in");
     } catch {
       setAuth("out");
@@ -51,17 +53,26 @@ export function AdminApp() {
     <main className="mx-auto w-full max-w-4xl px-4 pt-8 pb-16">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <TapeLabel>Organiser</TapeLabel>
+          <TapeLabel>Organizer</TapeLabel>
           <h1 className="font-hand mt-2 text-5xl leading-none font-bold sm:text-6xl">
             Santa's workshop
           </h1>
         </div>
-        <button type="button" className="btn-ghost" onClick={logout}>
-          Log out
-        </button>
+        {devAutoLogin ? (
+          <span
+            className="rounded-full border-2 border-dashed border-pine/40 px-4 py-1.5 text-sm font-bold text-pine"
+            title="DEV_AUTO_LOGIN is on in apps/api/.dev.vars, so no password is needed here"
+          >
+            Local dev · no login needed
+          </span>
+        ) : (
+          <button type="button" className="btn-ghost" onClick={logout}>
+            Log out
+          </button>
+        )}
       </header>
 
-      <div role="tablist" aria-label="Sections" className="mt-8 flex overflow-x-auto">
+      <div role="tablist" aria-label="Sections" className="mt-8 flex gap-2 overflow-x-auto">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -71,10 +82,10 @@ export function AdminApp() {
             aria-selected={tab === t.id}
             aria-controls={`panel-${t.id}`}
             onClick={() => setTab(t.id)}
-            className={`min-h-11 shrink-0 rounded-t-xl border-2 border-b-0 px-5 py-2 font-bold transition ${
+            className={`min-h-11 shrink-0 rounded-t-xl px-5 py-2 font-bold transition ${
               tab === t.id
-                ? "border-ink/15 bg-cream text-ink"
-                : "border-transparent bg-cream/40 text-ink-soft hover:bg-cream/70 focus-visible:bg-cream/70"
+                ? "bg-cream text-ink"
+                : "bg-cream/40 text-ink-soft hover:bg-cream/70 focus-visible:bg-cream/70"
             }`}
           >
             {t.label}
@@ -89,9 +100,8 @@ export function AdminApp() {
         className="paper-card rounded-tl-none px-4 py-6 sm:px-8 sm:py-8"
       >
         <div className="relative">
-          {tab === "round" && <RoundTab onError={onUnauthorized} />}
+          {tab === "rounds" && <RoundsTab onError={onUnauthorized} />}
           {tab === "people" && <PeopleTab onError={onUnauthorized} />}
-          {tab === "history" && <HistoryTab onError={onUnauthorized} />}
         </div>
       </div>
     </main>

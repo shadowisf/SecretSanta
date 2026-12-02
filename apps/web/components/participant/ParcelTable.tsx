@@ -16,7 +16,7 @@ interface Props {
 
 const TILTS = [-4, 3, -2, 5, -5, 2, 4, -3, 1];
 
-/** The crafting table of parcels. The chosen one lifts to the centre, grows, then unwraps. */
+/** The crafting table of parcels. The chosen one lifts to the center, grows, then unwraps. */
 export function ParcelTable({ count, phase, chosen, onPick }: Props) {
   const reduce = useReducedMotion();
   const [hovered, setHovered] = useState<number | null>(null);
@@ -109,7 +109,7 @@ export function ParcelTable({ count, phase, chosen, onPick }: Props) {
           })}
         </ul>
 
-        {/* Centre stage: the chosen parcel lifts here, grows, and unwraps. */}
+        {/* Center stage: the chosen parcel lifts here, grows, and unwraps. */}
         {picking && chosen !== null && (
           <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
             <motion.div

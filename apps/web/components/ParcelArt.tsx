@@ -11,7 +11,7 @@ const stripes = (c: string) => `repeating-linear-gradient(45deg, ${c} 0 5px, tra
 const plaid = (c: string) =>
   `repeating-linear-gradient(0deg, ${c} 0 5px, transparent 5px 16px), repeating-linear-gradient(90deg, ${c} 0 5px, transparent 5px 16px)`;
 
-/** Hand-wrapped papers, each with its ribbon colour. */
+/** Hand-wrapped papers, each with its ribbon color. */
 export const PAPERS = [
   { paper: "#C8414B", pattern: dots("#FDF6EC"), ribbon: "#E2A73B" },
   { paper: "#2F5D50", pattern: stripes("rgb(253 246 236 / .35)"), ribbon: "#C8414B" },

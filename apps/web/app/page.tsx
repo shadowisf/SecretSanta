@@ -20,7 +20,7 @@ export default function Home() {
         </p>
         <p className="mt-6 text-sm text-ink-soft">
           <Heart className="mr-1 inline h-4 w-4 align-[-2px]" />
-          Organiser?{" "}
+          Organizer?{" "}
           <Link
             href="/admin"
             className="font-bold text-pine underline decoration-dashed underline-offset-4"

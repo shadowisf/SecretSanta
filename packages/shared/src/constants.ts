@@ -22,7 +22,7 @@ export const PALETTE = {
   ink: "#3B2F2A",
 } as const;
 
-/** Name-tag colours handed out to people in turn. */
+/** Name-tag colors handed out to people in turn. */
 export const PERSON_COLORS = [
   "#C8414B",
   "#2F5D50",

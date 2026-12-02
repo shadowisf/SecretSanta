@@ -10,3 +10,10 @@ dist/
 coverage/
 .vinext/
 .next/
+
+# Generated locally (run `npm run typecheck` or a dev/build to recreate)
+worker-configuration.d.ts
+next-env.d.ts
+
+# Local working notes
+PLAN.md

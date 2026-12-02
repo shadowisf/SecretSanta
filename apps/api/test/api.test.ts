@@ -1,3 +1,4 @@
+import { createExecutionContext } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import type {
@@ -7,11 +8,14 @@ import type {
   DrawResponse,
   MeResponse,
   PickResponse,
+  SessionResponse,
 } from "@santa/shared";
+import app from "../src/index";
 import { signSession } from "../src/lib/session";
 
 const BASE = "https://santa-api.test";
-const PASSWORD = "test-password";
+// Random per test run (see vitest.config.ts).
+const PASSWORD = env.ADMIN_PASSWORD;
 
 interface CallOptions {
   method?: string;
@@ -158,6 +162,30 @@ describe("admin auth", () => {
   it("logout clears the cookie", async () => {
     const res = await call("/santa/admin/logout", { method: "POST" });
     expect(res.headers.get("Set-Cookie")).toMatch(/santa_admin=;.*Max-Age=0/i);
+  });
+
+  it("reports auto-login as off when DEV_AUTO_LOGIN isn't 'true'", async () => {
+    const session = await json<SessionResponse>(
+      call("/santa/admin/session", { cookie: await login() }),
+    );
+    expect(session.devAutoLogin).toBe(false);
+  });
+
+  it("skips the password only when DEV_AUTO_LOGIN is exactly 'true'", async () => {
+    const asLocalDev = (value: string, path: string) =>
+      app.fetch(
+        new Request(BASE + path),
+        { ...env, DEV_AUTO_LOGIN: value },
+        createExecutionContext(),
+      );
+
+    const session = await json<SessionResponse>(asLocalDev("true", "/santa/admin/session"));
+    expect(session.devAutoLogin).toBe(true);
+    await json(asLocalDev("true", "/santa/admin/people"));
+
+    for (const value of ["1", "yes", "TRUE", ""]) {
+      await json(asLocalDev(value, "/santa/admin/people"), 401);
+    }
   });
 });
 

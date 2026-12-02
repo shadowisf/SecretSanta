@@ -27,7 +27,7 @@ export function LoginForm({ onLoggedIn }: { onLoggedIn: () => void }) {
       <PaperCard className="px-7 pt-10 pb-8" tilt={-1}>
         <form onSubmit={submit}>
           <div className="text-center">
-            <TapeLabel>Organiser</TapeLabel>
+            <TapeLabel>Organizer</TapeLabel>
             <h1 className="font-hand mt-3 text-5xl font-bold">Santa's workshop</h1>
           </div>
           <label htmlFor="password" className="label mt-6">

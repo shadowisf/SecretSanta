@@ -2,7 +2,7 @@ import { z } from "zod";
 import { HINT_MAX_LENGTH } from "./constants";
 
 const name = z.string().trim().min(1, "Name is required").max(60, "Name is too long");
-const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Colour must look like #AABBCC");
+const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Color must look like #AABBCC");
 
 export const loginSchema = z.object({
   password: z.string().min(1, "Password is required").max(200),

@@ -64,7 +64,7 @@ function Ready({ me, token }: { me: MeResponse; token: string }) {
     return (
       <Notice
         title={`Hi ${me.person.name}!`}
-        body="The next Secret Santa round is coming soon. When the organiser draws names, your parcel will be waiting right here — same link."
+        body="The next Secret Santa round is coming soon. When the organizer draws names, your parcel will be waiting right here — same link."
         sleeping
       />
     );
@@ -73,7 +73,7 @@ function Ready({ me, token }: { me: MeResponse; token: string }) {
     return (
       <Notice
         title={`Hi ${me.person.name}!`}
-        body={`You're not part of the ${me.round.label} draw. If you'd like to join in, ask the organiser to add you next month.`}
+        body={`You're not part of the ${me.round.label} draw. If you'd like to join in, ask the organizer to add you next month.`}
       />
     );
   }

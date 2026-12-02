@@ -23,12 +23,12 @@ This month's theme is **DIY with Love**, so the UI looks like a crafting table: 
 
 > The pick is just for fun: matches are fixed when the admin presses **Draw**. That keeps the draw fair and secret, so nobody can re-roll.
 
-**For the organiser** (`/admin`)
+**For the organizer** (`/admin`)
 
 - **People:** add or rename people, deactivate them, copy each person's link, or issue a new link if one leaks.
-- **This month:** create a round (month, theme, budget, exchange day), press **Draw**, then watch who has picked (✅ / ⏳).
+- **Rounds:** every round, tagged **Ongoing** or **Past**. Start a **New round** (month, theme, budget, exchange day), open it, press **Draw**, then watch who has picked (✅ / ⏳). Only one round can be ongoing at a time.
 - **Who got who:** blurred until you click it.
-- **Re-draw** (only while nobody has picked, unless you confirm resetting everyone), **Close round**, and **History** of past rounds.
+- **Re-draw** (only while nobody has picked, unless you confirm resetting everyone) and **Close round**, which moves it to **Past**. Past rounds keep their pairings.
 
 ### The draw
 
@@ -57,9 +57,8 @@ secret-santa/
 ├─ apps/
 │  ├─ web/          # Next.js frontend → Worker "secret-santa"
 │  └─ api/          # Hono API → Worker "santa-api", bound to D1
-├─ packages/
-│  └─ shared/       # Zod schemas, types, constants, draw algorithm
-└─ PLAN.md          # the original build plan and design notes
+└─ packages/
+   └─ shared/       # Zod schemas, types, constants, draw algorithm
 ```
 
 ### How the frontend talks to the API
@@ -120,6 +119,8 @@ npm run db:migrate:local
 npm run dev
 ```
 
+Locally, `/admin` opens without a password: `.dev.vars` sets `DEV_AUTO_LOGIN=true`, which only the local dev server reads. Remove that line to test the real login screen. Never set it on the deployed Worker.
+
 The dev server runs both Workers together, so the Service Binding and the local D1 database work like they do in production. To pass Vite flags such as `--port`, run it directly: `cd apps/web && npx vite dev --port 5199`.
 
 ### Checks
@@ -166,7 +167,7 @@ npm run deploy              # deploys the API first, then the web app (it binds 
 ## Running a month
 
 1. **People:** make sure everyone taking part is active.
-2. **This month:** create the round, then press **Draw**.
+2. **Rounds:** click **New round**, fill in the details, then press **Draw**.
 3. Send each person their link privately (**Copy link** in People).
 4. Watch the ✅ / ⏳ list fill up.
-5. After the exchange, **Close round**. It moves to History, and next month's draw avoids repeating those pairs.
+5. After the exchange, **Close round**. It's tagged **Past**, and next month's draw avoids repeating its pairs.

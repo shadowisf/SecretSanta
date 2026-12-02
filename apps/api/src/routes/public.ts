@@ -16,7 +16,7 @@ import { getDrawnRound, type RoundRow } from "../lib/rounds";
 export const publicRoutes = new Hono<AppEnv>();
 
 const UNKNOWN_LINK =
-  "We couldn't find that Secret Santa link. Double-check the link you were sent, or ask the organiser for a new one.";
+  "We couldn't find that Secret Santa link. Double-check the link you were sent, or ask the organizer for a new one.";
 
 async function personByToken(db: Db, token: string) {
   if (!TOKEN_PATTERN.test(token)) fail(404, UNKNOWN_LINK);
@@ -57,7 +57,7 @@ async function requireParticipation(db: Db, personId: string) {
   const round = await getDrawnRound(db);
   if (!round) fail(409, "There's no Secret Santa round open right now.");
   const assignment = await myAssignment(db, round.id, personId);
-  if (!assignment) fail(409, "You're not part of this round's draw. Ask the organiser.");
+  if (!assignment) fail(409, "You're not part of this round's draw. Ask the organizer.");
   return { round, assignment };
 }
 
