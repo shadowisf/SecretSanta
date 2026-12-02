@@ -11,7 +11,7 @@ function sessionSecret(c: Context<AppEnv>): string {
   const secret = c.env.SESSION_SECRET;
   if (!secret || secret.length < 32) {
     console.error("SESSION_SECRET is missing or shorter than 32 characters");
-    fail(500, "The server isn't configured yet (missing SESSION_SECRET)");
+    fail(500, "The server isn't configured yet (SESSION_SECRET is missing or under 32 characters)");
   }
   return secret;
 }
