@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+@theme {
+  --color-kraft: #d9b98c;
+  --color-kraft-dark: #c19c6b;
+  --color-cream: #fdf6ec;
+  --color-berry: #c8414b;
+  --color-berry-dark: #a8323b;
+  --color-pine: #2f5d50;
+  --color-pine-dark: #234a3f;
+  --color-mustard: #e2a73b;
+  --color-ink: #3b2f2a;
+  --color-ink-soft: #6b5a50;
+
+  --font-hand: var(--font-caveat), "Caveat", "Comic Sans MS", cursive;
+  --font-body: var(--font-nunito), "Nunito", ui-rounded, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-kraft text-ink font-body antialiased;
+    min-height: 100dvh;
+    /* Kraft paper: a soft vignette plus fine SVG noise for grain. */
+    background-image:
+      radial-gradient(ellipse at 50% 0%, rgb(255 255 255 / 0.25), transparent 60%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.25 0 0 0 0 0.15 0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-pine);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+
+  ::selection {
+    background: var(--color-mustard);
+  }
+}
+
+@layer components {
+  /* A cream card with a stitched seam just inside the edge. */
+  .paper-card {
+    @apply bg-cream relative rounded-2xl shadow-[0_2px_0_rgb(59_47_42/0.08),0_12px_28px_-12px_rgb(59_47_42/0.45)];
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.4 0 0 0 0 0.3 0 0 0 0 0.2 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .paper-card::before {
+    content: "";
+    position: absolute;
+    inset: 8px;
+    border: 2px dashed rgb(59 47 42 / 0.22);
+    border-radius: 12px;
+    pointer-events: none;
+  }
+
+  /* Tilted strip of washi tape, e.g. holding a card to the table. */
+  .washi {
+    @apply absolute h-7 w-24 opacity-90;
+    background: repeating-linear-gradient(
+      -45deg,
+      rgb(255 255 255 / 0.35) 0 6px,
+      transparent 6px 12px
+    );
+    box-shadow: 0 1px 2px rgb(59 47 42 / 0.2);
+    mask: linear-gradient(90deg, transparent 0 3px, #000 3px calc(100% - 3px), transparent 0);
+  }
+
+  /* Tailwind v4 can't @apply a custom class, so the variants share the base via one selector. */
+  .btn,
+  .btn-primary,
+  .btn-pine,
+  .btn-ghost {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2 font-bold transition
+      active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-berry text-cream shadow-[0_3px_0_var(--color-berry-dark)] hover:bg-berry-dark;
+  }
+  .btn-pine {
+    @apply bg-pine text-cream shadow-[0_3px_0_var(--color-pine-dark)] hover:bg-pine-dark;
+  }
+  .btn-ghost {
+    @apply border-2 border-dashed border-ink/30 text-ink hover:border-ink/60 hover:bg-ink/5;
+  }
+
+  .field {
+    @apply w-full rounded-xl border-2 border-ink/20 bg-white/70 px-4 py-2.5 text-ink placeholder:text-ink-soft/60
+      focus:border-pine focus:outline-none;
+  }
+  .label {
+    @apply mb-1 block text-sm font-bold text-ink-soft;
+  }
+}

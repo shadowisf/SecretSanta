@@ -1,0 +1,18 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "secret-santa",
+  "main": "vinext/server/fetch-handler",
+  "compatibility_date": "2026-11-30",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "dist/client",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": ["/*", "!/_next/static/*", "!/*/_next/static/*"],
+  },
+  // The browser only talks to this Worker; /api/santa/* is forwarded to the santa-api Worker
+  // over this Service Binding, which keeps the admin cookie first-party.
+  "services": [{ "binding": "API", "service": "santa-api" }],
+}
