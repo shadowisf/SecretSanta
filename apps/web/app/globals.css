@@ -36,6 +36,19 @@
     border-radius: 6px;
   }
 
+  /* Tabs show keyboard focus with their hover tint instead of the green ring. */
+  [role="tab"]:focus-visible {
+    outline: none;
+  }
+
+  /* Tailwind v4 dropped the pointer cursor on buttons; bring it back for anything clickable. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+
   ::selection {
     background: var(--color-mustard);
   }

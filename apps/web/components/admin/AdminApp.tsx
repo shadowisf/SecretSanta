@@ -74,7 +74,7 @@ export function AdminApp() {
             className={`min-h-11 shrink-0 rounded-t-xl border-2 border-b-0 px-5 py-2 font-bold transition ${
               tab === t.id
                 ? "border-ink/15 bg-cream text-ink"
-                : "border-transparent bg-cream/40 text-ink-soft hover:bg-cream/70"
+                : "border-transparent bg-cream/40 text-ink-soft hover:bg-cream/70 focus-visible:bg-cream/70"
             }`}
           >
             {t.label}
