@@ -2,13 +2,16 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
-import type { MeResponse, PickResponse, Receiver } from "@santa/shared";
+import { roundName, type MeResponse, type Receiver } from "@santa/shared";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { celebrate } from "@/lib/confetti";
 import { PaperCard, TapeLabel } from "../Craft";
 import { GiftTag } from "../GiftTag";
+import { RefreshIcon } from "../Icons";
 import { ParcelArt } from "../ParcelArt";
 import { AfterCard } from "./AfterCard";
+import { ComingSoon } from "./ComingSoon";
+import { useParticipantClient } from "./client";
 import { ParcelTable, type PickPhase } from "./ParcelTable";
 
 type LoadState =
@@ -48,18 +51,20 @@ export function ParticipantApp({ token }: { token: string }) {
           action={
             state.notFound ? undefined : (
               <button type="button" className="btn-primary" onClick={() => void load()}>
+                <RefreshIcon />
                 Try again
               </button>
             )
           }
         />
       )}
-      {state.status === "ready" && <Ready me={state.me} token={token} />}
+      {state.status === "ready" && <ParticipantView me={state.me} token={token} />}
     </main>
   );
 }
 
-function Ready({ me, token }: { me: MeResponse; token: string }) {
+/** Everything after loading: coming soon, not in this draw, the parcel table, or the reveal. */
+export function ParticipantView({ me, token }: { me: MeResponse; token: string }) {
   if (!me.round) {
     return (
       <Notice
@@ -69,11 +74,12 @@ function Ready({ me, token }: { me: MeResponse; token: string }) {
       />
     );
   }
+  if (me.round.status === "draft") return <ComingSoon me={me} token={token} />;
   if (!me.participating) {
     return (
       <Notice
         title={`Hi ${me.person.name}!`}
-        body={`You're not part of the ${me.round.label} draw. If you'd like to join in, ask the organizer to add you next month.`}
+        body={`You're not part of the ${roundName(me.round.label)} draw. If you'd like to join in, ask the organizer to add you next month.`}
       />
     );
   }
@@ -89,12 +95,13 @@ function Round({ me, token }: { me: MeResponse; token: string }) {
   const [justRevealed, setJustRevealed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const parcelCount = Math.min(Math.max(me.participantCount, 3), 9);
+  const client = useParticipantClient();
 
   async function pick(index: number) {
     if (phase !== "table") return;
     setError(null);
     setChosen(index);
-    const picked = api<PickResponse>(`/me/${encodeURIComponent(token)}/pick`, { method: "POST" });
+    const picked = client.pick(token);
     try {
       if (reduce) {
         setReceiver((await picked).receiver);
@@ -118,7 +125,7 @@ function Round({ me, token }: { me: MeResponse; token: string }) {
   return (
     <>
       <header className="text-center">
-        <TapeLabel>Secret Santa · {round.label}</TapeLabel>
+        <TapeLabel>{roundName(round.label)}</TapeLabel>
         <h1 className="font-hand mt-4 text-6xl leading-none font-bold sm:text-7xl">
           Hi {me.person.name}!
         </h1>
@@ -142,10 +149,8 @@ function Round({ me, token }: { me: MeResponse; token: string }) {
               </div>
             </div>
             <AfterCard
-              token={token}
               round={round}
               receiver={receiver}
-              myHint={me.myHint}
               delay={justRevealed && !reduce ? 0.9 : 0}
             />
           </section>
@@ -192,7 +197,7 @@ function Loading() {
   );
 }
 
-function Notice({
+export function Notice({
   title,
   body,
   action,

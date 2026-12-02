@@ -1,15 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { useState } from "react";
-import {
-  DIY_GIFT_IDEAS,
-  HINT_MAX_LENGTH,
-  type HintResponse,
-  type PublicRound,
-  type Receiver,
-} from "@santa/shared";
-import { api, errorMessage } from "@/lib/api";
+import { DIY_GIFT_IDEAS, type PublicRound, type Receiver } from "@santa/shared";
 import { Button, Heart, PaperCard } from "../Craft";
 
 export function formatExchangeDate(isoDate: string) {
@@ -28,17 +20,48 @@ function ideasFor(name: string) {
   return out;
 }
 
+/** The round's key details in big hand lettering; optionally includes the drawing day. */
+export function RoundDetails({
+  round,
+  showDrawDate = false,
+  showTheme = true,
+}: {
+  round: PublicRound;
+  showDrawDate?: boolean;
+  showTheme?: boolean;
+}) {
+  const items: [string, string][] = [
+    ...(showTheme ? [["Theme", round.theme] as [string, string]] : []),
+    ["Budget", round.budget || "Whatever feels right"],
+    ...(showDrawDate && round.drawDate
+      ? [["Drawing day", formatExchangeDate(round.drawDate)] as [string, string]]
+      : []),
+    ["Exchange day", formatExchangeDate(round.exchangeDate)],
+  ];
+  return (
+    <dl
+      // Literal class names, so Tailwind can see them: 2 → 2 columns, 3 → 3, 4 → a 2×2 grid.
+      className={`grid grid-cols-1 gap-4 text-center ${items.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}
+    >
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <dt className="label">{label}</dt>
+          <dd className="font-hand text-3xl leading-tight font-bold text-pine">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 interface Props {
-  token: string;
   round: PublicRound;
   receiver: Receiver;
-  myHint: string | null;
   /** Delay before sliding in, so it follows the reveal. */
   delay?: number;
 }
 
-/** Slides up after the reveal: the round details, the giftee's hint, ideas, and your own hint. */
-export function AfterCard({ token, round, receiver, myHint, delay = 0 }: Props) {
+/** Slides up after the reveal: the round details and a few DIY gift ideas. */
+export function AfterCard({ round, receiver, delay = 0 }: Props) {
   const reduce = useReducedMotion();
 
   return (
@@ -51,37 +74,7 @@ export function AfterCard({ token, round, receiver, myHint, delay = 0 }: Props) 
       className="mt-10 space-y-8"
     >
       <PaperCard className="px-6 pt-9 pb-7 sm:px-9" tape="#C8414B" tilt={-0.6}>
-        <dl className="grid grid-cols-1 gap-4 text-center sm:grid-cols-3">
-          <div>
-            <dt className="label">Theme</dt>
-            <dd className="font-hand text-3xl leading-tight font-bold text-pine">{round.theme}</dd>
-          </div>
-          <div>
-            <dt className="label">Budget</dt>
-            <dd className="font-hand text-3xl leading-tight font-bold text-pine">
-              {round.budget || "Whatever feels right"}
-            </dd>
-          </div>
-          <div>
-            <dt className="label">Exchange day</dt>
-            <dd className="font-hand text-3xl leading-tight font-bold text-pine">
-              {formatExchangeDate(round.exchangeDate)}
-            </dd>
-          </div>
-        </dl>
-
-        <hr className="my-6 border-t-2 border-dashed border-ink/15" />
-
-        <h2 className="font-hand text-center text-3xl font-bold">A hint from {receiver.name}</h2>
-        {receiver.hint ? (
-          <blockquote className="mx-auto mt-3 max-w-md -rotate-1 rounded-lg bg-mustard/25 px-5 py-4 text-center text-lg font-semibold">
-            “{receiver.hint}”
-          </blockquote>
-        ) : (
-          <p className="mt-2 text-center text-ink-soft">
-            {receiver.name} hasn't left a hint yet. Check back closer to the day!
-          </p>
-        )}
+        <RoundDetails round={round} />
 
         <hr className="my-6 border-t-2 border-dashed border-ink/15" />
 
@@ -102,81 +95,10 @@ export function AfterCard({ token, round, receiver, myHint, delay = 0 }: Props) 
         </ul>
       </PaperCard>
 
-      <HintEditor token={token} initial={myHint} />
-
       <p className="text-center font-semibold text-ink/80">
         <Heart className="mr-1 inline h-5 w-5 align-[-3px]" />
-        Keep it secret — see you on exchange day!
+        Not sure what they'd love? Chat with people who know them. Just keep it secret!
       </p>
     </motion.div>
-  );
-}
-
-function HintEditor({ token, initial }: { token: string; initial: string | null }) {
-  const [text, setText] = useState(initial ?? "");
-  const [saved, setSaved] = useState(initial ?? "");
-  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [error, setError] = useState("");
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    setStatus("saving");
-    try {
-      const res = await api<HintResponse>(`/me/${encodeURIComponent(token)}/hint`, {
-        method: "PUT",
-        body: { text },
-      });
-      setText(res.hint);
-      setSaved(res.hint);
-      setStatus("saved");
-    } catch (err) {
-      setError(errorMessage(err));
-      setStatus("error");
-    }
-  }
-
-  const remaining = HINT_MAX_LENGTH - text.length;
-  const dirty = text.trim() !== saved;
-
-  return (
-    <PaperCard className="px-6 pt-9 pb-7 sm:px-9" tape="#2F5D50" tilt={0.5}>
-      <form onSubmit={save}>
-        <label htmlFor="hint" className="font-hand block text-center text-3xl font-bold">
-          Leave a hint for your Secret Santa
-        </label>
-        <p className="mt-1 mb-4 text-center text-sm text-ink-soft">
-          Whoever drew you will see this. Things you love, colors, hobbies…
-        </p>
-        <textarea
-          id="hint"
-          className="field min-h-24 resize-none text-lg"
-          maxLength={HINT_MAX_LENGTH}
-          placeholder="I love plants 🌱 and anything mustard yellow"
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setStatus("idle");
-          }}
-          aria-describedby="hint-count"
-        />
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <span
-            id="hint-count"
-            className={`text-sm ${remaining < 15 ? "text-berry" : "text-ink-soft"}`}
-          >
-            {remaining} characters left
-          </span>
-          <div className="flex items-center gap-3">
-            <span role="status" className="text-sm font-bold">
-              {status === "saved" && <span className="text-pine">Saved ✓</span>}
-              {status === "error" && <span className="text-berry">{error}</span>}
-            </span>
-            <button type="submit" className="btn-pine" disabled={status === "saving" || !dirty}>
-              {status === "saving" ? "Saving…" : "Save hint"}
-            </button>
-          </div>
-        </div>
-      </form>
-    </PaperCard>
   );
 }
