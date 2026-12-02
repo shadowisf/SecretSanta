@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { PaperCard, TapeLabel } from "../Craft";
+import { LogInIcon } from "../Icons";
 
 export function LoginForm({ onLoggedIn }: { onLoggedIn: () => void }) {
   const [password, setPassword] = useState("");
@@ -49,6 +50,7 @@ export function LoginForm({ onLoggedIn }: { onLoggedIn: () => void }) {
             </p>
           )}
           <button type="submit" className="btn-primary mt-5 w-full" disabled={busy || !password}>
+            <LogInIcon />
             {busy ? "Checking…" : "Log in"}
           </button>
         </form>

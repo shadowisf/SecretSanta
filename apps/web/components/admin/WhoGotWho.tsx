@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { AdminAssignment } from "@santa/shared";
+import { EyeIcon, EyeOffIcon } from "../Icons";
 
 const Dot = ({ color }: { color: string | null }) => (
   <span
@@ -53,9 +54,10 @@ export function WhoGotWho({ assignments }: { assignments: AdminAssignment[] }) {
       {shown ? (
         <button
           type="button"
-          className="absolute top-2 right-2 rounded-full bg-cream px-3 py-1 text-sm font-bold shadow"
+          className="absolute top-2 right-2 flex items-center gap-1.5 rounded-lg bg-cream px-3 py-1 text-sm font-bold shadow"
           onClick={() => setShown(false)}
         >
+          <EyeOffIcon />
           Hide
         </button>
       ) : (
@@ -64,9 +66,7 @@ export function WhoGotWho({ assignments }: { assignments: AdminAssignment[] }) {
           className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-cream/30 font-bold"
           onClick={() => setShown(true)}
         >
-          <span className="text-2xl" aria-hidden="true">
-            🙈
-          </span>
+          <EyeIcon className="h-6 w-6" />
           Click to reveal who got who
         </button>
       )}

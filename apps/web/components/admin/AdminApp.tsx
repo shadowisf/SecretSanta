@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { SessionResponse } from "@santa/shared";
 import { api, ApiError } from "@/lib/api";
 import { TapeLabel } from "../Craft";
+import { LogOutIcon } from "../Icons";
 import { LoginForm } from "./LoginForm";
 import { PeopleTab } from "./PeopleTab";
 import { RoundsTab } from "./RoundsTab";
@@ -67,6 +68,7 @@ export function AdminApp() {
           </span>
         ) : (
           <button type="button" className="btn-ghost" onClick={logout}>
+            <LogOutIcon />
             Log out
           </button>
         )}
