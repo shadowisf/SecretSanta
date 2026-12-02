@@ -1,0 +1,17 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "santa-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "secret-santa-db",
+      "database_id": "877a97cd-fb5e-407a-912d-7a73c9b5f712",
+      "migrations_dir": "drizzle",
+    },
+  ],
+  // Secrets (set with `wrangler secret put`, or .dev.vars locally): ADMIN_PASSWORD, SESSION_SECRET
+}

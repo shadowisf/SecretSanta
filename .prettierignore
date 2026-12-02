@@ -1,0 +1,6 @@
+node_modules
+dist
+.wrangler
+apps/api/drizzle/meta
+package-lock.json
+*.d.ts
