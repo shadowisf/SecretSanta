@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type {
   AdminAssignment,
   AdminPerson,
+  AdminPersonDetail,
   AdminRound,
+  AdminRsvps,
   DrawResponse,
   MeResponse,
   PickResponse,
@@ -65,15 +67,28 @@ async function addPeople(cookie: string, names: string[]): Promise<AdminPerson[]
   return out;
 }
 
-async function createRound(cookie: string, label = "December 2026"): Promise<AdminRound> {
+const ROUND_BODY = {
+  theme: "DIY with Love",
+  budget: "Up to AED 50",
+  drawDate: "2026-12-10",
+  exchangeDate: "2026-12-20",
+};
+
+function rsvp(token: string, joining: boolean) {
+  return call(`/santa/me/${token}/rsvp`, { method: "PUT", body: { joining } });
+}
+
+/** Creates a draft round; everyone in `joiners` then taps "I'm joining" on their link. */
+async function createRound(
+  cookie: string,
+  joiners: AdminPerson[] = [],
+  label = "December 2026",
+): Promise<AdminRound> {
   const { round } = await json<{ round: AdminRound }>(
-    call("/santa/admin/rounds", {
-      method: "POST",
-      body: { label, theme: "DIY with Love", budget: "Up to AED 50", exchangeDate: "2026-12-20" },
-      cookie,
-    }),
+    call("/santa/admin/rounds", { method: "POST", body: { label, ...ROUND_BODY }, cookie }),
     201,
   );
+  for (const p of joiners) await json(rsvp(p.token, true));
   return round;
 }
 
@@ -89,7 +104,7 @@ const assignmentsFor = async (cookie: string, roundId: string) =>
 
 beforeEach(async () => {
   await env.DB.batch(
-    ["hints", "assignments", "rounds", "people", "login_attempts"].map((t) =>
+    ["rsvps", "assignments", "rounds", "people", "login_attempts"].map((t) =>
       env.DB.prepare(`DELETE FROM ${t}`),
     ),
   );
@@ -237,10 +252,45 @@ describe("people", () => {
     expect((await me(person.token)).person.name).toBe("Ana");
   });
 
+  it("shows a person's page: stats, current round and history", async () => {
+    const cookie = await login();
+    const ps = await addPeople(cookie, ["Ana", "Ben", "Cy"]);
+    const detail = (id: string) =>
+      json<AdminPersonDetail>(call(`/santa/admin/people/${id}`, { cookie }));
+
+    const fresh = await detail(ps[0]!.id);
+    expect(fresh).toMatchObject({ roundsJoined: 0, timesPicked: 0, current: null, history: [] });
+    expect(fresh.person.name).toBe("Ana");
+
+    const round = await createRound(cookie, [ps[0]!, ps[1]!]);
+    await json(rsvp(ps[2]!.token, false));
+    expect((await detail(ps[0]!.id)).current).toMatchObject({ rsvp: "joining", inDraw: false });
+    expect((await detail(ps[2]!.id)).current).toMatchObject({ rsvp: "skipping", giftee: null });
+
+    await json(rsvp(ps[2]!.token, true));
+    await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }));
+    await pick(ps[0]!.token);
+
+    const ana = await detail(ps[0]!.id);
+    const table = await assignmentsFor(cookie, round.id);
+    const gave = table.find((a) => a.giver.id === ps[0]!.id)!;
+    const got = table.find((a) => a.receiver.id === ps[0]!.id)!;
+    expect(ana).toMatchObject({ roundsJoined: 1, timesPicked: 1 });
+    expect(ana.current).toMatchObject({ inDraw: true, giftee: { name: gave.receiver.name } });
+    expect(ana.current!.pickedAt).toEqual(expect.any(Number));
+    expect(ana.history).toHaveLength(1);
+    expect(ana.history[0]).toMatchObject({
+      round: { id: round.id, status: "drawn" },
+      giftee: { name: gave.receiver.name },
+      santa: { name: got.giver.name },
+    });
+    await json(call(`/santa/admin/people/not-an-id`, { cookie }), 404);
+  });
+
   it("only deletes people who were never in a draw", async () => {
     const cookie = await login();
     const ps = await addPeople(cookie, ["A", "B", "C", "D"]);
-    const round = await createRound(cookie);
+    const round = await createRound(cookie, ps);
     await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }));
     await json(call(`/santa/admin/people/${ps[0]!.id}`, { method: "DELETE", cookie }), 409);
     const [late] = await addPeople(cookie, ["Late"]);
@@ -255,29 +305,47 @@ describe("participant links", () => {
     await json(call(`/santa/me/${"A".repeat(43)}`), 404);
   });
 
-  it("shows no round until one is drawn", async () => {
+  it("shows a draft round as coming soon, where people can join or skip", async () => {
     const cookie = await login();
     const [ana] = await addPeople(cookie, ["Ana", "Ben", "Cy"]);
     expect((await me(ana!.token)).round).toBeNull();
-    await createRound(cookie); // draft rounds stay hidden
+    await createRound(cookie);
+
     const res = await me(ana!.token);
-    expect(res.round).toBeNull();
     expect(res.person.name).toBe("Ana");
+    expect(res.round).toMatchObject({
+      status: "draft",
+      theme: "DIY with Love",
+      drawDate: "2026-12-10",
+      exchangeDate: "2026-12-20",
+    });
+    expect(res).toMatchObject({ rsvp: null, canRsvp: true, participating: false });
     await json(call(`/santa/me/${ana!.token}/pick`, { method: "POST" }), 409);
+
+    // Answers can change freely until the draw.
+    expect(await json(rsvp(ana!.token, true))).toEqual({ rsvp: "joining" });
+    expect((await me(ana!.token)).rsvp).toBe("joining");
+    expect(await json(rsvp(ana!.token, false))).toEqual({ rsvp: "skipping" });
+    expect((await me(ana!.token)).rsvp).toBe("skipping");
+    await json(
+      call(`/santa/me/${ana!.token}/rsvp`, { method: "PUT", body: { joining: "yes" } }),
+      400,
+    );
   });
 });
 
 describe("a full round", () => {
-  it("draws, picks, hints and shows matching who-got-who", async () => {
+  it("draws, picks and shows matching who-got-who", async () => {
     const cookie = await login();
     const ps = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee"]);
-    const round = await createRound(cookie);
+    const round = await createRound(cookie, ps);
     expect(round.status).toBe("draft");
+    expect(round.drawDate).toBe("2026-12-10");
 
     await json(
       call("/santa/admin/rounds", {
         method: "POST",
-        body: { label: "Again", theme: "x", exchangeDate: "2026-12-24" },
+        body: { ...ROUND_BODY, label: "Again" },
         cookie,
       }),
       409,
@@ -302,20 +370,6 @@ describe("a full round", () => {
       expect(res.receiver).toBeNull();
     }
 
-    // Dee leaves a hint before anyone picks.
-    const dee = ps[3]!;
-    await json(
-      call(`/santa/me/${dee.token}/hint`, {
-        method: "PUT",
-        body: { text: "  I love plants 🌱 " },
-      }),
-    );
-    expect((await me(dee.token)).myHint).toBe("I love plants 🌱");
-    await json(
-      call(`/santa/me/${dee.token}/hint`, { method: "PUT", body: { text: "x".repeat(141) } }),
-      400,
-    );
-
     const table = await assignmentsFor(cookie, round.id);
     expect(table).toHaveLength(4);
     expect(table.every((a) => a.pickedAt === null)).toBe(true);
@@ -330,9 +384,10 @@ describe("a full round", () => {
 
       const expected = table.find((a) => a.giver.id === p.id)!;
       expect(first.receiver.name).toBe(expected.receiver.name);
-      expect(first.receiver.hint).toBe(
-        expected.receiver.name === "Dee" ? "I love plants 🌱" : null,
-      );
+      expect(first.receiver).toEqual({
+        name: expected.receiver.name,
+        color: expected.receiver.color,
+      });
 
       const after = await me(p.token);
       expect(after.hasPicked).toBe(true);
@@ -351,7 +406,7 @@ describe("a full round", () => {
   it("never exposes other people's matches on a personal link", async () => {
     const cookie = await login();
     const ps = await addPeople(cookie, ["Ana", "Ben", "Cy"]);
-    const round = await createRound(cookie);
+    const round = await createRound(cookie, ps);
     await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }));
     const res = await me(ps[0]!.token);
     const text = JSON.stringify(res);
@@ -361,48 +416,52 @@ describe("a full round", () => {
     expect(text).not.toContain("Cy");
   });
 
-  it("needs at least 3 active people and skips inactive ones", async () => {
+  it("draws only active people who said they're joining", async () => {
     const cookie = await login();
-    const ps = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee"]);
+    const [ana, ben, cy, dee, eve] = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee", "Eve"]);
     await json(
-      call(`/santa/admin/people/${ps[3]!.id}`, {
-        method: "PATCH",
-        body: { active: false },
-        cookie,
-      }),
+      call(`/santa/admin/people/${dee!.id}`, { method: "PATCH", body: { active: false }, cookie }),
     );
-    await json(
-      call(`/santa/admin/people/${ps[2]!.id}`, {
-        method: "PATCH",
-        body: { active: false },
-        cookie,
-      }),
+    const round = await createRound(cookie, [ana!, ben!]);
+    await json(rsvp(cy!.token, false)); // Cy skips; Eve never answers
+    expect(await me(dee!.token)).toMatchObject({ canRsvp: false });
+    await json(rsvp(dee!.token, true), 409); // deactivated people can't join
+
+    const summary = await json<AdminRsvps>(
+      call(`/santa/admin/rounds/${round.id}/rsvps`, { cookie }),
     );
-    const round = await createRound(cookie);
+    const names = (list: { name: string }[]) => list.map((p) => p.name);
+    expect(names(summary.joining)).toEqual(["Ana", "Ben"]);
+    expect(names(summary.skipping)).toEqual(["Cy"]);
+    expect(names(summary.noAnswer)).toEqual(["Eve"]);
+
     const err = await json<{ error: string }>(
       call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }),
       409,
     );
     expect(err.error).toMatch(/at least 3/);
 
-    await json(
-      call(`/santa/admin/people/${ps[2]!.id}`, { method: "PATCH", body: { active: true }, cookie }),
+    await json(rsvp(cy!.token, true)); // Cy changes their mind
+    const rounds = await json<{ rounds: AdminRound[] }>(call("/santa/admin/rounds", { cookie }));
+    expect(rounds.rounds[0]!.joiningCount).toBe(3);
+    const drawn = await json<DrawResponse>(
+      call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }),
     );
-    await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }));
-    const dee = await me(ps[3]!.token);
-    expect(dee.round).not.toBeNull();
-    expect(dee.participating).toBe(false);
+    expect(drawn.round.participantCount).toBe(3);
+    await json(rsvp(eve!.token, true), 409); // too late once names are drawn
+    expect((await me(eve!.token)).participating).toBe(false);
+
+    const ps = [ana!, ben!, cy!, dee!];
+    const deeView = await me(ps[3]!.token);
+    expect(deeView.round).not.toBeNull();
+    expect(deeView.participating).toBe(false);
     await json(call(`/santa/me/${ps[3]!.token}/pick`, { method: "POST" }), 409);
-    await json(
-      call(`/santa/me/${ps[3]!.token}/hint`, { method: "PUT", body: { text: "hi" } }),
-      409,
-    );
   });
 
   it("blocks re-draw after someone picked unless forced, and force resets picks", async () => {
     const cookie = await login();
     const ps = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee", "Eve"]);
-    const round = await createRound(cookie);
+    const round = await createRound(cookie, ps);
     await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }));
 
     // Nobody picked yet: plain re-draw works.
@@ -430,13 +489,13 @@ describe("a full round", () => {
 
   it("avoids last month's pairs in the next round", async () => {
     const cookie = await login();
-    await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee", "Eve", "Fay"]);
-    const first = await createRound(cookie, "November 2026");
+    const ps = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee", "Eve", "Fay"]);
+    const first = await createRound(cookie, ps, "November 2026");
     await json(call(`/santa/admin/rounds/${first.id}/draw`, { method: "POST", cookie }));
     await json(call(`/santa/admin/rounds/${first.id}/close`, { method: "POST", cookie }));
     await json(call(`/santa/admin/rounds/${first.id}/close`, { method: "POST", cookie }), 409);
 
-    const second = await createRound(cookie, "December 2026");
+    const second = await createRound(cookie, ps, "December 2026");
     const drawn = await json<DrawResponse>(
       call(`/santa/admin/rounds/${second.id}/draw`, { method: "POST", cookie }),
     );
@@ -447,12 +506,11 @@ describe("a full round", () => {
     for (const a of await assignmentsFor(cookie, second.id)) expect(before.has(key(a))).toBe(false);
   });
 
-  it("closing hides the round from participants; deleting removes it", async () => {
+  it("closing hides the round from participants; deleting removes it and its answers", async () => {
     const cookie = await login();
     const ps = await addPeople(cookie, ["Ana", "Ben", "Cy"]);
-    const round = await createRound(cookie);
+    const round = await createRound(cookie, ps);
     await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }));
-    await json(call(`/santa/me/${ps[0]!.token}/hint`, { method: "PUT", body: { text: "socks" } }));
     await json(call(`/santa/admin/rounds/${round.id}/close`, { method: "POST", cookie }));
     expect((await me(ps[0]!.token)).round).toBeNull();
 
@@ -462,9 +520,39 @@ describe("a full round", () => {
     );
     expect(rounds).toHaveLength(0);
     const left = await env.DB.prepare(
-      "SELECT (SELECT count(*) FROM assignments) + (SELECT count(*) FROM hints) AS n",
+      "SELECT (SELECT count(*) FROM assignments) + (SELECT count(*) FROM rsvps) AS n",
     ).first<{ n: number }>();
     expect(left?.n).toBe(0);
+  });
+
+  it("edits a round's details while it's open, but not once it's past", async () => {
+    const cookie = await login();
+    const ps = await addPeople(cookie, ["Ana", "Ben", "Cy"]);
+    const round = await createRound(cookie, ps);
+    const edit = (body: object) =>
+      call(`/santa/admin/rounds/${round.id}`, { method: "PATCH", body, cookie });
+
+    const { round: edited } = await json<{ round: AdminRound }>(
+      edit({ theme: "Cozy & Handmade", budget: "Up to AED 15", exchangeDate: "2026-12-22" }),
+    );
+    expect(edited).toMatchObject({
+      theme: "Cozy & Handmade",
+      budget: "Up to AED 15",
+      exchangeDate: "2026-12-22",
+      drawDate: "2026-12-10",
+      status: "draft",
+    });
+    expect((await me(ps[0]!.token)).round?.theme).toBe("Cozy & Handmade");
+
+    // The drawing day can't move past the exchange day, either way round.
+    await json(edit({ drawDate: "2026-12-23" }), 400);
+    await json(edit({ exchangeDate: "2026-12-09" }), 400);
+    await json(edit({}), 400);
+
+    await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }));
+    await json(edit({ budget: "Up to AED 20" })); // still editable while ongoing
+    await json(call(`/santa/admin/rounds/${round.id}/close`, { method: "POST", cookie }));
+    await json(edit({ budget: "Up to AED 25" }), 409);
   });
 
   it("validates round input", async () => {
@@ -478,15 +566,25 @@ describe("a full round", () => {
       400,
     );
     expect(err.error).toMatch(/date/i);
+
+    const late = await json<{ error: string }>(
+      call("/santa/admin/rounds", {
+        method: "POST",
+        body: { ...ROUND_BODY, label: "Dec", drawDate: "2026-12-21" },
+        cookie,
+      }),
+      400,
+    );
+    expect(late.error).toMatch(/on or before the exchange day/);
   });
 
   it("handles big groups (insert chunking under D1's parameter limit)", async () => {
     const cookie = await login();
-    await addPeople(
+    const ps = await addPeople(
       cookie,
       Array.from({ length: 45 }, (_, i) => `Person ${i + 1}`),
     );
-    const round = await createRound(cookie);
+    const round = await createRound(cookie, ps);
     const drawn = await json<DrawResponse>(
       call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }),
     );

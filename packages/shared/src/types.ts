@@ -11,18 +11,21 @@ export interface PublicRound {
   theme: string;
   budget: string;
   exchangeDate: string;
+  /** Planned drawing day (ISO date), or null for older rounds. */
+  drawDate: string | null;
+  /** "draft" = coming soon (names not drawn yet); "drawn" = open for picking. */
+  status: Exclude<RoundStatus, "closed">;
 }
 
 export interface Receiver {
   name: string;
   color: string | null;
-  hint: string | null;
 }
 
 /** GET /santa/me/:token */
 export interface MeResponse {
   person: { name: string; color: string | null };
-  /** The round currently open for picking, or null when none is. */
+  /** The current round (a coming-soon draft or one open for picking), or null when none is. */
   round: PublicRound | null;
   /** Whether this person is part of the open round's draw. */
   participating: boolean;
@@ -31,18 +34,36 @@ export interface MeResponse {
   hasPicked: boolean;
   /** Only present once this person has picked. */
   receiver: Receiver | null;
-  /** This person's own hint for the open round. */
-  myHint: string | null;
+  /** Their answer to a coming-soon (draft) round, or null if they haven't answered. */
+  rsvp: RsvpStatus | null;
+  /** False when the organizer has deactivated them, so they can't join this round. */
+  canRsvp: boolean;
+}
+
+export type RsvpStatus = "joining" | "skipping";
+
+/** PUT /santa/me/:token/rsvp */
+export interface RsvpResponse {
+  rsvp: RsvpStatus;
+}
+
+/** GET /santa/admin/rounds/:id/rsvps: who has answered a draft round. */
+export interface AdminRsvps {
+  joining: RsvpPerson[];
+  skipping: RsvpPerson[];
+  /** Active people who haven't answered yet (they won't be in the draw). */
+  noAnswer: RsvpPerson[];
+}
+
+export interface RsvpPerson {
+  id: string;
+  name: string;
+  color: string | null;
 }
 
 /** POST /santa/me/:token/pick */
 export interface PickResponse {
   receiver: Receiver;
-}
-
-/** PUT /santa/me/:token/hint */
-export interface HintResponse {
-  hint: string;
 }
 
 export interface AdminPerson {
@@ -60,8 +81,12 @@ export interface AdminRound {
   theme: string;
   budget: string;
   exchangeDate: string;
+  /** Planned drawing day (ISO date), or null for older rounds. */
+  drawDate: string | null;
   status: RoundStatus;
   createdAt: number;
+  /** People who said they're joining (meaningful while the round is a draft). */
+  joiningCount: number;
   participantCount: number;
   pickedCount: number;
 }
@@ -84,4 +109,31 @@ export interface SessionResponse {
   ok: true;
   /** True on the local dev server when .dev.vars sets DEV_AUTO_LOGIN=true (no password needed). */
   devAutoLogin: boolean;
+}
+
+/** GET /santa/admin/people/:id: one person's page in the admin dashboard. */
+export interface AdminPersonDetail {
+  person: AdminPerson;
+  /** How many draws they've been part of. */
+  roundsJoined: number;
+  /** How many of those they've opened their parcel for. */
+  timesPicked: number;
+  /** The open round (draft or drawn) from this person's point of view, or null if none. */
+  current: {
+    round: { id: string; label: string; status: RoundStatus; drawDate: string | null };
+    /** Their joining/skipping answer (draft rounds). */
+    rsvp: RsvpStatus | null;
+    /** Whether they're in the draw (drawn rounds). */
+    inDraw: boolean;
+    giftee: RsvpPerson | null;
+    pickedAt: number | null;
+  } | null;
+  /** Every round they were drawn in, newest first. */
+  history: {
+    round: { id: string; label: string; status: RoundStatus; exchangeDate: string };
+    giftee: RsvpPerson;
+    /** Who drew them as a giftee in that round. */
+    santa: RsvpPerson | null;
+    pickedAt: number | null;
+  }[];
 }

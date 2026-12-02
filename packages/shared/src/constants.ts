@@ -1,6 +1,3 @@
-/** Longest hint a person can leave for their Secret Santa. */
-export const HINT_MAX_LENGTH = 140;
-
 /** A draw needs at least this many active people (fewer would force a swap or a self-pair). */
 export const MIN_PARTICIPANTS = 3;
 
@@ -9,8 +6,6 @@ export const DRAW_ATTEMPTS = 200;
 
 /** Personal link tokens are 32 random bytes, base64url-encoded (43 characters, no padding). */
 export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-
-export const DEFAULT_THEME = "DIY with Love";
 
 /** Palette from the "DIY with Love" design. */
 export const PALETTE = {
@@ -44,3 +39,14 @@ export const DIY_GIFT_IDEAS = [
   "Jar of homemade cookies",
   "Hand-bound mini notebook",
 ] as const;
+
+/** Every round is shown as "Secret Santa: <label>", e.g. "Secret Santa: December 2026". */
+export const ROUND_NAME_PREFIX = "Secret Santa";
+
+/** The display name of a round. Labels that already start with the prefix aren't doubled. */
+export function roundName(label: string): string {
+  const trimmed = label.trim();
+  return trimmed.toLowerCase().startsWith(ROUND_NAME_PREFIX.toLowerCase())
+    ? trimmed
+    : `${ROUND_NAME_PREFIX}: ${trimmed}`;
+}

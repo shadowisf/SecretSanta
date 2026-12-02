@@ -1,6 +1,6 @@
 import { and, desc, eq, getTableColumns, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import { DrawError, drawPairs, type AdminRound } from "@santa/shared";
-import { assignments, people, rounds } from "../db/schema";
+import { assignments, people, rounds, rsvps } from "../db/schema";
 import type { Db } from "../env";
 import { newId } from "./crypto";
 import { fail } from "./http";
@@ -12,6 +12,10 @@ const ASSIGNMENT_INSERT_CHUNK = 15;
 
 const roundWithCounts = {
   ...getTableColumns(rounds),
+  joiningCount:
+    sql<number>`(SELECT count(*) FROM ${rsvps} WHERE ${rsvps.roundId} = ${rounds.id} AND ${rsvps.joining} = 1)`.mapWith(
+      Number,
+    ),
   participantCount: sql<number>`count(${assignments.id})`.mapWith(Number),
   pickedCount: sql<number>`count(${assignments.pickedAt})`.mapWith(Number),
 };
@@ -90,10 +94,12 @@ export async function performDraw(
   round: RoundRow,
   { redraw = false, force = false }: { redraw?: boolean; force?: boolean } = {},
 ): Promise<number> {
+  // Only active people who said "I'm joining" for this round are in the draw.
   const participants = await db
     .select({ id: people.id })
     .from(people)
-    .where(eq(people.active, true));
+    .innerJoin(rsvps, and(eq(rsvps.personId, people.id), eq(rsvps.roundId, round.id)))
+    .where(and(eq(people.active, true), eq(rsvps.joining, true)));
 
   let result;
   try {

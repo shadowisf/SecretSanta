@@ -1,4 +1,4 @@
-import { asc, count, eq, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import {
@@ -8,12 +8,15 @@ import {
   PERSON_COLORS,
   redrawSchema,
   updatePersonSchema,
+  updateRoundSchema,
   type AdminAssignment,
   type AdminPerson,
+  type AdminPersonDetail,
+  type AdminRsvps,
   type DrawResponse,
   type SessionResponse,
 } from "@santa/shared";
-import { assignments, hints, people, rounds } from "../db/schema";
+import { assignments, people, rounds, rsvps } from "../db/schema";
 import type { AppEnv } from "../env";
 import { newId, randomToken, timingSafeEqualStrings } from "../lib/crypto";
 import { fail, parseJson } from "../lib/http";
@@ -84,6 +87,74 @@ adminRoutes.get("/people", async (c) => {
   return c.json({ people: list });
 });
 
+adminRoutes.get("/people/:id", async (c) => {
+  const db = c.var.db;
+  const person = await getPersonOr404(db, c.req.param("id"));
+  const giftee = alias(people, "giftee");
+  const santa = alias(people, "santa");
+  const santaAssignment = alias(assignments, "santa_assignment");
+
+  // Each round they were drawn in: who they gave to, and who drew them.
+  const rows = await db
+    .select({
+      roundId: rounds.id,
+      label: rounds.label,
+      status: rounds.status,
+      exchangeDate: rounds.exchangeDate,
+      pickedAt: assignments.pickedAt,
+      gifteeId: giftee.id,
+      gifteeName: giftee.name,
+      gifteeColor: giftee.color,
+      santaId: santa.id,
+      santaName: santa.name,
+      santaColor: santa.color,
+    })
+    .from(assignments)
+    .innerJoin(rounds, eq(rounds.id, assignments.roundId))
+    .innerJoin(giftee, eq(giftee.id, assignments.receiverId))
+    .leftJoin(
+      santaAssignment,
+      and(eq(santaAssignment.roundId, rounds.id), eq(santaAssignment.receiverId, person.id)),
+    )
+    .leftJoin(santa, eq(santa.id, santaAssignment.giverId))
+    .where(eq(assignments.giverId, person.id))
+    .orderBy(desc(rounds.createdAt));
+
+  const history: AdminPersonDetail["history"] = rows.map((r) => ({
+    round: { id: r.roundId, label: r.label, status: r.status, exchangeDate: r.exchangeDate },
+    giftee: { id: r.gifteeId, name: r.gifteeName, color: r.gifteeColor },
+    santa: r.santaId ? { id: r.santaId, name: r.santaName!, color: r.santaColor } : null,
+    pickedAt: r.pickedAt,
+  }));
+
+  let current: AdminPersonDetail["current"] = null;
+  const open = await getOpenRound(db);
+  if (open) {
+    const answer = await db
+      .select({ joining: rsvps.joining })
+      .from(rsvps)
+      .where(and(eq(rsvps.roundId, open.id), eq(rsvps.personId, person.id)))
+      .get();
+    const drawn = history.find((h) => h.round.id === open.id);
+    current = {
+      round: { id: open.id, label: open.label, status: open.status, drawDate: open.drawDate },
+      rsvp: answer ? (answer.joining ? "joining" : "skipping") : null,
+      inDraw: !!drawn,
+      giftee: drawn?.giftee ?? null,
+      pickedAt: drawn?.pickedAt ?? null,
+    };
+  }
+
+  const body: AdminPersonDetail = {
+    person,
+    roundsJoined: history.length,
+    timesPicked: history.filter((h) => h.pickedAt !== null).length,
+    current,
+    history,
+  };
+  return c.json(body);
+});
+
 adminRoutes.post("/people", async (c) => {
   const db = c.var.db;
   const input = await parseJson(c, createPersonSchema);
@@ -144,6 +215,20 @@ adminRoutes.post("/rounds", async (c) => {
   return c.json({ round: await getAdminRound(db, id) }, 201);
 });
 
+adminRoutes.patch("/rounds/:id", async (c) => {
+  const db = c.var.db;
+  const changes = await parseJson(c, updateRoundSchema);
+  const round = await getRoundOr404(db, c.req.param("id"));
+  if (round.status === "closed") fail(409, "Past rounds can't be edited.");
+  const drawDate = changes.drawDate ?? round.drawDate;
+  const exchangeDate = changes.exchangeDate ?? round.exchangeDate;
+  if (drawDate && drawDate > exchangeDate) {
+    fail(400, "The drawing day must be on or before the exchange day.");
+  }
+  await db.update(rounds).set(changes).where(eq(rounds.id, round.id));
+  return c.json({ round: await getAdminRound(db, round.id) });
+});
+
 adminRoutes.post("/rounds/:id/draw", async (c) => {
   const db = c.var.db;
   const round = await getRoundOr404(db, c.req.param("id"));
@@ -175,11 +260,29 @@ adminRoutes.delete("/rounds/:id", async (c) => {
   const db = c.var.db;
   const round = await getRoundOr404(db, c.req.param("id"));
   await db.batch([
-    db.delete(hints).where(eq(hints.roundId, round.id)),
+    db.delete(rsvps).where(eq(rsvps.roundId, round.id)),
     db.delete(assignments).where(eq(assignments.roundId, round.id)),
     db.delete(rounds).where(eq(rounds.id, round.id)),
   ]);
   return c.json({ ok: true });
+});
+
+adminRoutes.get("/rounds/:id/rsvps", async (c) => {
+  const db = c.var.db;
+  const round = await getRoundOr404(db, c.req.param("id"));
+  // Every active person, plus their answer for this round if they've given one.
+  const rows = await db
+    .select({ id: people.id, name: people.name, color: people.color, joining: rsvps.joining })
+    .from(people)
+    .leftJoin(rsvps, and(eq(rsvps.personId, people.id), eq(rsvps.roundId, round.id)))
+    .where(eq(people.active, true))
+    .orderBy(asc(people.name));
+
+  const body: AdminRsvps = { joining: [], skipping: [], noAnswer: [] };
+  for (const { joining, ...person } of rows) {
+    (joining === null ? body.noAnswer : joining ? body.joining : body.skipping).push(person);
+  }
+  return c.json(body);
 });
 
 adminRoutes.get("/rounds/:id/assignments", async (c) => {

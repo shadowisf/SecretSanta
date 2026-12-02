@@ -1,22 +1,32 @@
 import { and, count, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import {
-  hintSchema,
+  rsvpSchema,
   TOKEN_PATTERN,
-  type HintResponse,
   type MeResponse,
   type PickResponse,
   type Receiver,
+  type RsvpResponse,
+  type RsvpStatus,
 } from "@santa/shared";
-import { assignments, hints, people } from "../db/schema";
+import { assignments, people, rsvps } from "../db/schema";
 import type { AppEnv, Db } from "../env";
 import { fail, parseJson } from "../lib/http";
-import { getDrawnRound, type RoundRow } from "../lib/rounds";
+import { getDrawnRound, getOpenRound } from "../lib/rounds";
 
 export const publicRoutes = new Hono<AppEnv>();
 
 const UNKNOWN_LINK =
   "We couldn't find that Secret Santa link. Double-check the link you were sent, or ask the organizer for a new one.";
+
+async function rsvpFor(db: Db, roundId: string, personId: string): Promise<RsvpStatus | null> {
+  const row = await db
+    .select({ joining: rsvps.joining })
+    .from(rsvps)
+    .where(and(eq(rsvps.roundId, roundId), eq(rsvps.personId, personId)))
+    .get();
+  return row ? (row.joining ? "joining" : "skipping") : null;
+}
 
 async function personByToken(db: Db, token: string) {
   if (!TOKEN_PATTERN.test(token)) fail(404, UNKNOWN_LINK);
@@ -33,23 +43,14 @@ function myAssignment(db: Db, roundId: string, personId: string) {
     .get();
 }
 
-async function hintFor(db: Db, roundId: string, personId: string) {
-  const row = await db
-    .select({ text: hints.text })
-    .from(hints)
-    .where(and(eq(hints.roundId, roundId), eq(hints.personId, personId)))
-    .get();
-  return row?.text ?? null;
-}
-
-async function receiverInfo(db: Db, round: RoundRow, receiverId: string): Promise<Receiver> {
+async function receiverInfo(db: Db, receiverId: string): Promise<Receiver> {
   const receiver = await db
     .select({ name: people.name, color: people.color })
     .from(people)
     .where(eq(people.id, receiverId))
     .get();
   if (!receiver) fail(500, "Your match could not be found");
-  return { ...receiver, hint: await hintFor(db, round.id, receiverId) };
+  return receiver;
 }
 
 /** The open round and this person's assignment in it, or a 409 explaining why they can't act. */
@@ -64,7 +65,8 @@ async function requireParticipation(db: Db, personId: string) {
 publicRoutes.get("/:token", async (c) => {
   const db = c.var.db;
   const person = await personByToken(db, c.req.param("token"));
-  const round = await getDrawnRound(db);
+  // A draft round shows as "coming soon"; a drawn one is open for picking.
+  const round = await getOpenRound(db);
 
   const body: MeResponse = {
     person: { name: person.name, color: person.color },
@@ -73,15 +75,10 @@ publicRoutes.get("/:token", async (c) => {
     participantCount: 0,
     hasPicked: false,
     receiver: null,
-    myHint: null,
+    rsvp: null,
+    canRsvp: false,
   };
   if (!round) return c.json(body);
-
-  const [assignment, total, myHint] = await Promise.all([
-    myAssignment(db, round.id, person.id),
-    db.select({ n: count() }).from(assignments).where(eq(assignments.roundId, round.id)).get(),
-    hintFor(db, round.id, person.id),
-  ]);
 
   body.round = {
     id: round.id,
@@ -89,13 +86,26 @@ publicRoutes.get("/:token", async (c) => {
     theme: round.theme,
     budget: round.budget,
     exchangeDate: round.exchangeDate,
+    drawDate: round.drawDate,
+    status: round.status === "drawn" ? "drawn" : "draft",
   };
+  // Before the draw nobody has a match yet: just their joining/skipping answer.
+  if (round.status !== "drawn") {
+    body.canRsvp = person.active;
+    body.rsvp = await rsvpFor(db, round.id, person.id);
+    return c.json(body);
+  }
+
+  const [assignment, total] = await Promise.all([
+    myAssignment(db, round.id, person.id),
+    db.select({ n: count() }).from(assignments).where(eq(assignments.roundId, round.id)).get(),
+  ]);
+
   body.participantCount = total?.n ?? 0;
   body.participating = !!assignment;
-  body.myHint = myHint;
   if (assignment?.pickedAt) {
     body.hasPicked = true;
-    body.receiver = await receiverInfo(db, round, assignment.receiverId);
+    body.receiver = await receiverInfo(db, assignment.receiverId);
   }
   return c.json(body);
 });
@@ -103,7 +113,7 @@ publicRoutes.get("/:token", async (c) => {
 publicRoutes.post("/:token/pick", async (c) => {
   const db = c.var.db;
   const person = await personByToken(db, c.req.param("token"));
-  const { round, assignment } = await requireParticipation(db, person.id);
+  const { assignment } = await requireParticipation(db, person.id);
 
   // Idempotent: keeps the first pick time if they open the parcel twice.
   await db
@@ -111,28 +121,29 @@ publicRoutes.post("/:token/pick", async (c) => {
     .set({ pickedAt: sql`coalesce(${assignments.pickedAt}, ${Date.now()})` })
     .where(eq(assignments.id, assignment.id));
 
-  const body: PickResponse = { receiver: await receiverInfo(db, round, assignment.receiverId) };
+  const body: PickResponse = { receiver: await receiverInfo(db, assignment.receiverId) };
   return c.json(body);
 });
 
-publicRoutes.put("/:token/hint", async (c) => {
+publicRoutes.put("/:token/rsvp", async (c) => {
   const db = c.var.db;
   const person = await personByToken(db, c.req.param("token"));
-  const { text } = await parseJson(c, hintSchema);
-  const { round } = await requireParticipation(db, person.id);
-
-  if (text === "") {
-    await db.delete(hints).where(and(eq(hints.roundId, round.id), eq(hints.personId, person.id)));
-  } else {
-    await db
-      .insert(hints)
-      .values({ roundId: round.id, personId: person.id, text, updatedAt: Date.now() })
-      .onConflictDoUpdate({
-        target: [hints.roundId, hints.personId],
-        set: { text, updatedAt: Date.now() },
-      });
+  const { joining } = await parseJson(c, rsvpSchema);
+  const round = await getOpenRound(db);
+  if (!round) fail(409, "There's no Secret Santa round coming up right now.");
+  if (round.status !== "draft") {
+    fail(409, "Names have already been drawn for this round, so it's too late to change.");
   }
+  if (!person.active) fail(409, "You're not on the list for this round. Ask the organizer.");
 
-  const body: HintResponse = { hint: text };
+  await db
+    .insert(rsvps)
+    .values({ roundId: round.id, personId: person.id, joining, updatedAt: Date.now() })
+    .onConflictDoUpdate({
+      target: [rsvps.roundId, rsvps.personId],
+      set: { joining, updatedAt: Date.now() },
+    });
+
+  const body: RsvpResponse = { rsvp: joining ? "joining" : "skipping" };
   return c.json(body);
 });
