@@ -101,7 +101,7 @@ function papersFor(patterns: PatternSet): readonly Paper[] {
   if (patterns === "craft") return DIY_PAPERS;
   return ROLES.map(([paper, [ink, percent], ribbon], i) => ({
     paper: token(paper),
-    pattern: PATTERNS[patterns][i]!(tint(ink, percent)),
+    pattern: (PATTERNS[patterns] ?? PATTERNS.mixed)[i]!(tint(ink, percent)),
     ribbon: token(ribbon),
   }));
 }
@@ -534,7 +534,9 @@ export function ParcelArt({ variant, opening = false, opened = false, mouthRef }
   const paper = papers[variant % papers.length]!;
   const ribbon = paper.ribbon;
   const snowy = look?.object === "snowy-tin";
-  const object: Shape = !look || snowy ? (snowy ? "tin" : "parcel") : (look.object as Shape);
+  // Unknown gifts (e.g. a newer theme reaching an older page) fall back to the plain parcel.
+  const wanted: Shape = !look || snowy ? (snowy ? "tin" : "parcel") : (look.object as Shape);
+  const object: Shape = wanted in SHAPES ? wanted : "parcel";
   const shape = SHAPES[object];
   const open = opening || opened;
   const t = (delay: number, duration: number) =>

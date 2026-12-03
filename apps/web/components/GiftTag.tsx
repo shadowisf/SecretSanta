@@ -19,7 +19,8 @@ interface Props {
 export function GiftTag({ name, color }: Props) {
   const style: CardStyle = useCurrentLook()?.card ?? "card";
   const accent = color ?? "var(--color-pine)";
-  const Card = CARDS[style];
+  // Unknown card styles fall back to the plain card rather than breaking the page.
+  const Card = CARDS[style] ?? CARDS.card;
   return (
     // The container is this outer wrapper; everything inside (padding included) is sized in cqw
     // against it. An element's own padding can't use its own cqw, hence the extra wrapper.

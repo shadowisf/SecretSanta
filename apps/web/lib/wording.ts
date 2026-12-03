@@ -135,5 +135,5 @@ const WORDING: Record<GiftObject, Wording> = {
 
 /** The wording for the round's gift (the theme's gift object; parcels by default). */
 export function useWording(): Wording {
-  return WORDING[useCurrentLook()?.object ?? "parcel"];
+  return WORDING[useCurrentLook()?.object ?? "parcel"] ?? WORDING.parcel;
 }
