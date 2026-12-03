@@ -341,7 +341,10 @@ export function ParcelArt({ variant, opening = false, opened = false, mouthRef }
       {/* marker along the rim, where the name card rises out (see `mouthRef`) */}
       <div
         ref={mouthRef}
-        className={`pointer-events-none absolute top-[36%] h-0 ${shape.mouth ?? "inset-x-[14%]"}`}
+        // At the front lip: the bottom of the dark opening, not the top edge of the body. The card
+        // shows against the dark inside as it rises and only the front wall hides it, so it comes
+        // out of the box rather than from behind it. (Body: 36%–95%, opening: its top 10%.)
+        className={`pointer-events-none absolute top-[41.9%] h-0 ${shape.mouth ?? "inset-x-[14%]"}`}
       />
 
       {/* the body: stays whole when opened */}
@@ -351,7 +354,7 @@ export function ParcelArt({ variant, opening = false, opened = false, mouthRef }
       >
         <BodyDetails object={object} snowy={snowy} />
         {/* the opening: the paper in shadow (so it suits any theme). Always there, hidden under the lid until it lifts off. */}
-        <div className="absolute inset-x-0 top-0 h-[8%] bg-gradient-to-b from-black/60 to-black/30" />
+        <div className="absolute inset-x-0 top-0 h-[10%] bg-gradient-to-b from-black/60 to-black/30" />
       </div>
 
       {/* the lid (or roof, cap, ruffle…): lifts straight up and fades away, in one smooth ease */}
