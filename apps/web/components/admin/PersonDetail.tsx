@@ -6,9 +6,12 @@ import {
   type AdminPerson,
   type AdminPersonDetail,
   type RsvpPerson,
+  dayInSentence,
+  formatDate,
+  formatTimestamp,
+  onDay,
 } from "@santa/shared";
 import { api, errorMessage } from "@/lib/api";
-import { formatExchangeDate } from "../participant/AfterCard";
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -25,9 +28,7 @@ import {
 import { ConfirmButton } from "./ConfirmButton";
 import { Modal } from "./Modal";
 import { PersonForm, type PersonChanges } from "./PersonForm";
-
-const formatDay = (ms: number) =>
-  new Date(ms).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+import { Sep } from "../Sep";
 
 const STATUS = {
   draft: { text: "Draft", className: "bg-mustard text-on-highlight" },
@@ -165,14 +166,18 @@ export function PersonDetail({
       ) : (
         <>
           <dl className="mt-6 grid gap-3 sm:grid-cols-3">
-            <Stat label="Added" value={formatDay(person.createdAt)} />
+            <Stat label="Added" value={formatTimestamp(person.createdAt)} />
             <Stat
               label="Rounds joined"
               value={`${detail.roundsJoined} ${detail.roundsJoined === 1 ? "round" : "rounds"}`}
             />
             <Stat
               label="Opened their parcel"
-              value={detail.roundsJoined ? `${detail.timesPicked} of ${detail.roundsJoined}` : "—"}
+              value={
+                detail.roundsJoined
+                  ? `${detail.timesPicked} of ${detail.roundsJoined}`
+                  : "No rounds yet"
+              }
             />
           </dl>
 
@@ -216,17 +221,17 @@ export function PersonDetail({
                           >
                             {STATUS[h.round.status].text}
                           </span>
-                          {formatExchangeDate(h.round.exchangeDate)}
+                          {formatDate(h.round.exchangeDate)}
                         </span>
                       </td>
                       <td className="px-4 py-3">
                         <Match person={h.giftee} shown={shown} />
                       </td>
                       <td className="px-4 py-3">
-                        {h.santa ? <Match person={h.santa} shown={shown} /> : "—"}
+                        {h.santa ? <Match person={h.santa} shown={shown} /> : "Nobody"}
                       </td>
                       <td className="px-4 py-3 text-sm">
-                        {h.pickedAt ? formatDay(h.pickedAt) : "Not yet"}
+                        {h.pickedAt ? formatTimestamp(h.pickedAt) : "Not yet"}
                       </td>
                     </tr>
                   ))}
@@ -278,9 +283,9 @@ function CurrentRound({
       <span className="flex flex-wrap items-center gap-2">
         Gifting <Match person={current.giftee!} shown={shown} />
         <span className="text-ink-soft">
-          ·{" "}
+          <Sep className="mr-2" />
           {current.pickedAt
-            ? `opened their parcel on ${formatDay(current.pickedAt)}`
+            ? `opened their parcel ${onDay(current.pickedAt)}`
             : "hasn't opened their parcel yet"}
         </span>
       </span>
@@ -298,7 +303,8 @@ function CurrentRound({
         <span className="font-bold">{roundName(round.label)}</span>
         {round.status === "draft" && round.drawDate && (
           <span className="text-sm text-ink-soft">
-            · drawing day {formatExchangeDate(round.drawDate)}
+            <Sep className="mr-2" />
+            drawing day {dayInSentence(round.drawDate)}
           </span>
         )}
       </div>

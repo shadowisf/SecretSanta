@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  ALL_TOUCHES,
   BULLET_STYLES,
   CARD_STYLES,
+  LOOK_TOUCHES,
   DEFAULT_LOOK_ID,
   FALLBACK_LOOK,
   GIFT_OBJECTS,
@@ -16,11 +18,14 @@ import {
   type LookInput,
 } from "@santa/shared";
 import { api, errorMessage } from "@/lib/api";
-import { applyLook, LookContext, lookStyle } from "@/lib/look";
+import { applyLook, fontStack, LookContext, lookStyle } from "@/lib/look";
 import { CheckCircleIcon, CheckIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from "../Icons";
+import { Bullet } from "../Bullet";
+import { PaperCard, TapeLabel } from "../Craft";
 import { GiftTag } from "../GiftTag";
 import { ParcelArt } from "../ParcelArt";
 import { ConfirmButton } from "./ConfirmButton";
+import { Picker } from "./Picker";
 import { Modal } from "./Modal";
 import { useToast } from "./Toast";
 
@@ -316,21 +321,36 @@ function LookForm({
     patterns: start.patterns,
     card: start.card,
     bullet: start.bullet,
-    handmade: start.handmade,
+    touches: { ...start.touches },
+    ideasTitle: start.ideasTitle,
+    ideasIntro: start.ideasIntro,
+    ideas: start.ideas,
   });
+  // Edited as text, one idea per line; blank lines are ignored.
+  const [ideasText, setIdeasText] = useState((start.ideas ?? []).join("\n"));
+  const ideaList = ideasText
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = <K extends keyof LookInput>(key: K, value: LookInput[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
   const setColor = (key: keyof LookColors, value: string) =>
     setDraft((d) => ({ ...d, colors: { ...d.colors, [key]: value } }));
+  // What's being hovered in a dropdown, shown in the preview until the pointer moves away.
+  const [hover, setHover] = useState<Partial<LookInput> | null>(null);
   const preview: Look = {
     id: "preview",
     ...draft,
     blurb: draft.blurb ?? "",
     card: draft.card ?? "tag",
     bullet: draft.bullet ?? "button",
-    handmade: draft.handmade ?? true,
+    touches: draft.touches ?? ALL_TOUCHES,
+    ideasTitle: draft.ideasTitle ?? "",
+    ideasIntro: draft.ideasIntro ?? "",
+    ideas: ideaList,
+    ...(hover as Partial<Look>),
   };
   const validColors = Object.values(draft.colors).every((c) => /^#[0-9a-fA-F]{6}$/.test(c));
 
@@ -341,7 +361,7 @@ function LookForm({
         setBusy(true);
         setError("");
         try {
-          await onSave(draft);
+          await onSave({ ...draft, ideas: ideaList });
         } catch (err) {
           setError(errorMessage(err));
           setBusy(false);
@@ -413,68 +433,134 @@ function LookForm({
           </fieldset>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select
+            <Picker
               id="look-heading"
               label="Heading font"
               value={draft.headingFont}
               options={LOOK_FONTS}
               onChange={(v) => set("headingFont", v)}
+              onPreview={(v) => setHover(v ? { headingFont: v } : null)}
+              optionStyle={(f) => ({ fontFamily: fontStack(f) })}
             />
-            <Select
+            <Picker
               id="look-body"
               label="Body font"
               value={draft.bodyFont}
               options={LOOK_FONTS}
               onChange={(v) => set("bodyFont", v)}
+              onPreview={(v) => setHover(v ? { bodyFont: v } : null)}
+              optionStyle={(f) => ({ fontFamily: fontStack(f) })}
             />
-            <Select
+            <Picker
               id="look-object"
               label="Gift"
               value={draft.object}
               options={GIFT_OBJECTS}
               onChange={(v) => set("object", v)}
+              onPreview={(v) => setHover(v ? { object: v } : null)}
             />
-            <Select
+            <Picker
               id="look-patterns"
               label="Wrapping patterns"
               value={draft.patterns}
               options={PATTERN_SETS}
               onChange={(v) => set("patterns", v)}
+              onPreview={(v) => setHover(v ? { patterns: v } : null)}
             />
-            <Select
+            <Picker
               id="look-card"
               label="Name card"
               value={draft.card ?? "tag"}
               options={CARD_STYLES}
               onChange={(v) => set("card", v)}
+              onPreview={(v) => setHover(v ? { card: v } : null)}
             />
-            <Select
+            <Picker
               id="look-bullet"
               label="List bullets"
               value={draft.bullet ?? "button"}
               options={BULLET_STYLES}
               onChange={(v) => set("bullet", v)}
+              onPreview={(v) => setHover(v ? { bullet: v } : null)}
             />
           </div>
-          <label className="flex cursor-pointer items-start gap-3">
-            <input
-              type="checkbox"
-              className="mt-1 h-5 w-5 accent-pine"
-              checked={draft.handmade ?? true}
-              onChange={(e) => set("handmade", e.target.checked)}
-            />
-            <span>
-              <span className="block font-bold">Handmade touches</span>
-              <span className="block text-sm text-ink-soft">
-                Tilted cards and labels, washi tape and dashed stitching. Off keeps everything
-                straight with clean edges.
-              </span>
-            </span>
-          </label>
+          <fieldset>
+            <legend className="label">Touches</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {LOOK_TOUCHES.map((t) => (
+                <label key={t.key} className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-5 w-5 shrink-0 accent-pine"
+                    checked={(draft.touches ?? ALL_TOUCHES)[t.key]}
+                    onChange={(e) =>
+                      set("touches", {
+                        ...(draft.touches ?? ALL_TOUCHES),
+                        [t.key]: e.target.checked,
+                      })
+                    }
+                  />
+                  <span>
+                    <span className="block font-bold">{t.name}</span>
+                    <span className="block text-sm text-ink-soft">{t.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset className="grid gap-4">
+            <legend className="label">Gift ideas (shown under the reveal, 3 at a time)</legend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="look-ideas-title" className="label">
+                  Heading
+                </label>
+                <input
+                  id="look-ideas-title"
+                  className="field"
+                  required
+                  maxLength={40}
+                  value={draft.ideasTitle ?? ""}
+                  onChange={(e) => set("ideasTitle", e.target.value)}
+                  placeholder="e.g. Make it by hand"
+                />
+              </div>
+              <div>
+                <label htmlFor="look-ideas-intro" className="label">
+                  Line under it
+                </label>
+                <input
+                  id="look-ideas-intro"
+                  className="field"
+                  maxLength={100}
+                  value={draft.ideasIntro ?? ""}
+                  onChange={(e) => set("ideasIntro", e.target.value)}
+                  placeholder="Optional"
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="look-ideas" className="label">
+                Ideas, one per line ({ideaList.length})
+              </label>
+              <textarea
+                id="look-ideas"
+                className="field min-h-36"
+                value={ideasText}
+                onChange={(e) => setIdeasText(e.target.value)}
+                placeholder={"Fuzzy socks\nHot chocolate sachets\nLip balm"}
+              />
+              {ideaList.length < 3 && (
+                <p className="mt-1 text-sm font-bold text-berry">Add at least 3 ideas.</p>
+              )}
+            </div>
+          </fieldset>
         </div>
 
-        {/* Live preview, styled only inside this box. */}
-        <div>
+        {/* Live preview, styled only inside this box. Pinned while the form scrolls, so hovering an
+            option anywhere shows it here. */}
+        <div className="self-start md:sticky md:top-0">
           <p className="label">Preview</p>
           <LookContext.Provider value={preview}>
             <div
@@ -482,24 +568,37 @@ function LookForm({
               style={validColors ? lookStyle(preview) : {}}
             >
               <div className="mx-auto grid w-40 grid-cols-2 gap-1">
-                <ParcelArt variant={0} />
-                <ParcelArt variant={1} />
-                <ParcelArt variant={2} />
-                <ParcelArt variant={3} />
+                {[0, 1, 2, 3].map((v) => (
+                  <div
+                    key={v}
+                    style={{
+                      rotate: preview.touches.giftTilt ? `${[-4, 3, -2, 5][v]}deg` : "0deg",
+                    }}
+                  >
+                    <ParcelArt variant={v} />
+                  </div>
+                ))}
               </div>
               <div className="mx-auto mt-3 w-36">
                 <GiftTag name="Les" color={null} />
               </div>
-              <div className="mt-3 rounded-xl bg-cream p-3 text-center">
-                <p className="font-hand text-2xl leading-tight font-bold text-berry">
-                  {draft.name || "Your theme"}
+              <PaperCard
+                as="div"
+                className="mt-6 px-4 pt-6 pb-4 text-center"
+                tape="var(--color-berry)"
+                tilt={-1}
+              >
+                <TapeLabel>Secret Santa</TapeLabel>
+                <p className="font-hand mt-2 text-2xl leading-tight font-bold text-berry">
+                  {preview.ideasTitle || draft.name || "Your theme"}
                 </p>
                 <p className="mt-1 font-body text-sm text-ink-soft">
-                  One holds your giftee's name.
+                  {preview.ideasIntro || "One holds your giftee's name."}
                 </p>
-                <span className="mt-2 inline-block rounded-md bg-mustard px-2 py-0.5 text-xs font-bold tracking-wide text-on-highlight uppercase">
-                  Secret Santa
-                </span>
+                <p className="mt-3 flex items-start gap-2 rounded-lg border-2 [border-style:var(--stitch)] border-ink/20 bg-well/50 px-3 py-2 text-left text-sm font-semibold">
+                  <Bullet color="var(--color-berry)" className="h-5 w-5 shrink-0" />
+                  {preview.ideas[0] ?? "A gift idea"}
+                </p>
                 <div className="mt-3 flex justify-center gap-2">
                   <span className="rounded-lg bg-berry px-3 py-1 text-sm font-bold text-on-accent">
                     Join
@@ -508,7 +607,7 @@ function LookForm({
                     Skip
                   </span>
                 </div>
-              </div>
+              </PaperCard>
             </div>
           </LookContext.Provider>
         </div>
@@ -524,45 +623,15 @@ function LookForm({
           <XIcon />
           Cancel
         </button>
-        <button type="submit" className="btn-primary" disabled={busy || !validColors}>
+        <button
+          type="submit"
+          className="btn-primary"
+          disabled={busy || !validColors || ideaList.length < 3}
+        >
           <CheckIcon />
           {busy ? "Saving…" : initial ? "Save theme" : "Add theme"}
         </button>
       </div>
     </form>
-  );
-}
-
-function Select<T extends string>({
-  id,
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: T;
-  options: readonly { key: T; name: string }[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div>
-      <label htmlFor={id} className="label">
-        {label}
-      </label>
-      <select
-        id={id}
-        className="field"
-        value={value}
-        onChange={(e) => onChange(e.target.value as T)}
-      >
-        {options.map((o) => (
-          <option key={o.key} value={o.key}>
-            {o.name}
-          </option>
-        ))}
-      </select>
-    </div>
   );
 }

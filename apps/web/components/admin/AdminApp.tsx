@@ -11,6 +11,7 @@ import { PeopleTab } from "./PeopleTab";
 import { RoundsTab } from "./RoundsTab";
 import { ThemeTab } from "./ThemeTab";
 import { ToastProvider } from "./Toast";
+import { Sep } from "../Sep";
 
 const TABS = [
   { id: "rounds", label: "Rounds" },
@@ -78,7 +79,7 @@ export function AdminApp() {
           <div>
             <TapeLabel>Organizer</TapeLabel>
             <h1 className="font-hand mt-2 text-5xl leading-none font-bold sm:text-6xl">
-              Santa's workshop
+              Santa's Workshop
             </h1>
           </div>
           {devAutoLogin ? (
@@ -86,7 +87,9 @@ export function AdminApp() {
               className="rounded-full border-2 [border-style:var(--stitch)] border-pine/40 px-4 py-1.5 text-sm font-bold text-pine"
               title="DEV_AUTO_LOGIN is on in apps/api/.dev.vars, so no password is needed here"
             >
-              Local dev · no login needed
+              Local dev
+              <Sep />
+              no login needed
             </span>
           ) : (
             <button type="button" className="btn-ghost" onClick={logout}>

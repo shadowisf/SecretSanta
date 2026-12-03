@@ -65,6 +65,14 @@ export const ShuffleIcon = (p: IconProps) => (
 );
 
 /** Re-draw, new link, try again. */
+/** A curved arrow turning back: undo, go back a step. */
+export const UndoIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M9 14 4 9l5-5" />
+    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+  </Icon>
+);
+
 export const RefreshIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M21 12a9 9 0 1 1-2.6-6.4" />

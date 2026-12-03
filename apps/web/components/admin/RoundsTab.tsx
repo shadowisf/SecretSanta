@@ -8,9 +8,10 @@ import {
   type AdminRound,
   type AdminRsvps,
   type DrawResponse,
+  dayInSentence,
+  formatDate,
 } from "@santa/shared";
 import { api, errorMessage } from "@/lib/api";
-import { formatExchangeDate } from "../participant/AfterCard";
 import { ConfirmButton } from "./ConfirmButton";
 import {
   ArchiveIcon,
@@ -26,11 +27,13 @@ import {
   RefreshIcon,
   ShuffleIcon,
   TrashIcon,
+  UndoIcon,
   XIcon,
 } from "../Icons";
 import { Modal } from "./Modal";
 import { useToast } from "./Toast";
 import { WhoGotWho } from "./WhoGotWho";
+import { Sep } from "../Sep";
 
 /** What the Rounds tab is showing: the list, the new-round form, or one round's details. */
 type View = { kind: "list" } | { kind: "new" } | { kind: "round"; id: string };
@@ -273,10 +276,23 @@ function RoundList({
                     {roundName(r.label)}
                   </span>
                   <span className="mt-1 block text-sm text-ink-soft">
-                    {r.theme} · {formatExchangeDate(r.exchangeDate)} ·{" "}
-                    {r.status === "draft"
-                      ? `${r.joiningCount} joining${r.drawDate ? ` · draws ${formatExchangeDate(r.drawDate)}` : ""}`
-                      : `${r.pickedCount} of ${r.participantCount} picked`}
+                    {r.theme}
+                    <Sep />
+                    {formatDate(r.exchangeDate)}
+                    <Sep />
+                    {r.status === "draft" ? (
+                      <>
+                        {r.joiningCount} joining
+                        {r.drawDate && (
+                          <>
+                            <Sep />
+                            draws {dayInSentence(r.drawDate)}
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      `${r.pickedCount} of ${r.participantCount} picked`
+                    )}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-3">
@@ -402,6 +418,41 @@ function RoundDetail({
           {round.status === "drawn" && (
             <ConfirmButton
               className="btn-ghost min-h-9 px-4 py-1 text-sm"
+              question="Turn it back into a draft?"
+              detail={
+                <>
+                  The pairings are deleted and everyone's link shows the coming-soon page again,
+                  with joining and skipping open. Their answers so far are kept, so you can draw
+                  again later.
+                  {round.pickedCount > 0 && (
+                    <>
+                      {" "}
+                      <strong>
+                        {round.pickedCount} {round.pickedCount === 1 ? "person has" : "people have"}{" "}
+                        already seen their giftee
+                      </strong>
+                      , and will get a new one at the next draw.
+                    </>
+                  )}
+                </>
+              }
+              confirmLabel="Mark as draft"
+              confirmIcon={<UndoIcon />}
+              onConfirm={() =>
+                act(async () => {
+                  await api(`/admin/rounds/${round.id}/undraw`, { method: "POST" });
+                  return { message: "The round is a draft again. Links show coming soon." };
+                })
+              }
+            >
+              <UndoIcon />
+              Mark as draft
+            </ConfirmButton>
+          )}
+          {round.status === "drawn" && (
+            <ConfirmButton
+              // Styled like "Delete round": it ends the round for everyone.
+              className="btn-ghost min-h-9 px-4 py-1 text-sm text-berry"
               question="Close the round?"
               detail="It moves to Past. Links stop showing this round, and the pairings are kept so next month's draw can avoid repeats."
               confirmLabel="Close round"
@@ -434,12 +485,12 @@ function RoundDetail({
 
       <dl className="mt-5 grid gap-3 sm:grid-cols-2 md:grid-cols-4">
         <Detail label="Theme" value={round.theme} />
-        <Detail label="Budget" value={round.budget || "—"} />
+        <Detail label="Budget" value={round.budget || "Not set"} />
         <Detail
           label="Drawing day"
-          value={round.drawDate ? formatExchangeDate(round.drawDate) : "—"}
+          value={round.drawDate ? formatDate(round.drawDate) : "Not set"}
         />
-        <Detail label="Exchange day" value={formatExchangeDate(round.exchangeDate)} />
+        <Detail label="Exchange day" value={formatDate(round.exchangeDate)} />
       </dl>
 
       {round.status === "draft" && rsvps && <DraftPanel round={round} rsvps={rsvps} act={act} />}
@@ -682,7 +733,13 @@ function DraftPanel({
       <div className="mt-6 rounded-2xl border-2 [border-style:var(--stitch)] border-ink/20 p-5 text-center">
         <p className="text-lg">
           <strong>{joining}</strong> {joining === 1 ? "person is" : "people are"} joining
-          {round.drawDate ? <> · drawing day is {formatExchangeDate(round.drawDate)}</> : null}.
+          {round.drawDate ? (
+            <>
+              <Sep />
+              drawing day is {dayInSentence(round.drawDate)}
+            </>
+          ) : null}
+          .
         </p>
         {joining < MIN_PARTICIPANTS && (
           <p className="mt-1 font-bold text-berry">
@@ -764,7 +821,7 @@ function RoundForm({
   const [drawDate, setDrawDate] = useState(initial?.drawDate ?? "");
   const [exchangeDate, setExchangeDate] = useState(initial?.exchangeDate ?? "");
   const [theme, setTheme] = useState(initial?.theme ?? "");
-  const [budget, setBudget] = useState(initial?.budget ?? "Up to AED 15");
+  const [budget, setBudget] = useState(initial?.budget ?? "Minimum of AED 15");
   const [saving, setSaving] = useState(false);
   // The round is named after the month of its exchange day.
   const label = monthLabel(exchangeDate);
