@@ -1,8 +1,8 @@
 "use client";
 
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
-import { useState } from "react";
-import { Heart } from "../Craft";
+import { useEffect, useState } from "react";
+import { useCurrentLook } from "@/lib/look";
 import { ParcelArt } from "../ParcelArt";
 
 export type PickPhase = "table" | "lifting" | "unwrapping";
@@ -12,14 +12,29 @@ interface Props {
   phase: PickPhase;
   chosen: number | null;
   onPick: (index: number) => void;
+  /** Marker on the chosen parcel's rim, where the name card rises out (see ParcelArt). */
+  mouthRef?: React.Ref<HTMLDivElement>;
 }
 
 const TILTS = [-4, 3, -2, 5, -5, 2, 4, -3, 1];
 
+/** Parcels drop in one after another with a springy landing (see the button's transition). */
+const DROP_DELAY = 0.15;
+const DROP_STAGGER = 0.08;
+/** Roughly how long one parcel's springy landing takes to settle. */
+const DROP_SETTLE = 0.9;
+
 /** The crafting table of parcels. The chosen one lifts to the center, grows, then unwraps. */
-export function ParcelTable({ count, phase, chosen, onPick }: Props) {
+export function ParcelTable({ count, phase, chosen, onPick, mouthRef }: Props) {
+  const handmade = useCurrentLook()?.handmade ?? false;
   const reduce = useReducedMotion();
-  const [hovered, setHovered] = useState<number | null>(null);
+  // Parcels can't be picked (or wiggle) until the last one has landed.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const seconds = reduce ? 0.3 : DROP_DELAY + (count - 1) * DROP_STAGGER + DROP_SETTLE;
+    const timer = setTimeout(() => setSettled(true), seconds * 1000);
+    return () => clearTimeout(timer);
+  }, [count, reduce]);
   const picking = phase !== "table";
 
   return (
@@ -30,7 +45,8 @@ export function ParcelTable({ count, phase, chosen, onPick }: Props) {
           aria-label="Parcels on the table"
         >
           {Array.from({ length: count }, (_, i) => {
-            const tilt = TILTS[i % TILTS.length]!;
+            // Parcels sit at casual angles in looks with handmade touches, straight otherwise.
+            const tilt = handmade ? TILTS[i % TILTS.length]! : 0;
             return (
               <li key={i} className="relative aspect-square">
                 <AnimatePresence>
@@ -39,12 +55,9 @@ export function ParcelTable({ count, phase, chosen, onPick }: Props) {
                       type="button"
                       layoutId={`parcel-${i}`}
                       onClick={() => onPick(i)}
-                      onHoverStart={() => setHovered(i)}
-                      onHoverEnd={() => setHovered((h) => (h === i ? null : h))}
-                      onFocus={() => setHovered(i)}
-                      onBlur={() => setHovered((h) => (h === i ? null : h))}
+                      disabled={!settled}
                       aria-label={`Pick parcel ${i + 1} of ${count}`}
-                      className="absolute inset-0 cursor-pointer rounded-2xl"
+                      className="absolute inset-0 rounded-2xl"
                       initial={reduce ? { opacity: 0 } : { y: -140, opacity: 0, rotate: tilt * 3 }}
                       animate={{ y: 0, opacity: 1, rotate: tilt }}
                       exit={
@@ -63,17 +76,22 @@ export function ParcelTable({ count, phase, chosen, onPick }: Props) {
                       transition={
                         reduce
                           ? { duration: 0.3 }
-                          : { type: "spring", stiffness: 260, damping: 14, delay: 0.15 + i * 0.08 }
+                          : {
+                              type: "spring",
+                              stiffness: 260,
+                              damping: 14,
+                              delay: DROP_DELAY + i * DROP_STAGGER,
+                            }
                       }
                       whileHover={
-                        reduce
+                        reduce || !settled
                           ? undefined
                           : {
                               rotate: [tilt, tilt - 7, tilt + 7, tilt - 3, tilt],
                               transition: { duration: 0.5 },
                             }
                       }
-                      whileTap={{ scale: 0.94 }}
+                      whileTap={settled ? { scale: 0.94 } : undefined}
                     >
                       <motion.div
                         className="h-full w-full"
@@ -90,36 +108,30 @@ export function ParcelTable({ count, phase, chosen, onPick }: Props) {
                     </motion.button>
                   )}
                 </AnimatePresence>
-
-                <AnimatePresence>
-                  {!picking && hovered === i && !reduce && (
-                    <motion.span
-                      className="pointer-events-none absolute -top-2 left-1/2 z-10 -ml-3 h-6 w-6"
-                      initial={{ y: 4, opacity: 0, scale: 0.4 }}
-                      animate={{ y: -18, opacity: 1, scale: 1 }}
-                      exit={{ y: -32, opacity: 0, scale: 0.6 }}
-                      transition={{ type: "spring", stiffness: 400, damping: 15 }}
-                    >
-                      <Heart className="h-6 w-6" />
-                    </motion.span>
-                  )}
-                </AnimatePresence>
               </li>
             );
           })}
         </ul>
 
-        {/* Center stage: the chosen parcel lifts here, grows, and unwraps. */}
+        {/*
+          The stage: the chosen parcel lifts to the centre of the table's original area (the first
+          23/26rem, the table's minimum height), so it lands in the same spot however many parcels
+          there are. With a long table the page scrolls back up to it.
+        */}
         {picking && chosen !== null && (
-          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-[23rem] items-center justify-center sm:h-[26rem]">
             <motion.div
               layoutId={`parcel-${chosen}`}
               className="w-56 sm:w-64"
               initial={false}
               animate={{ rotate: 0, scale: phase === "lifting" ? [1, 1.06, 1] : 1 }}
-              transition={{ type: "spring", stiffness: 120, damping: 16 }}
+              // Springs only take two keyframes, so the little pulse uses a timed ease instead.
+              transition={{
+                default: { type: "spring", stiffness: 120, damping: 16 },
+                scale: { duration: 0.9, times: [0, 0.5, 1], ease: "easeInOut" },
+              }}
             >
-              <ParcelArt variant={chosen} opening={phase === "unwrapping"} />
+              <ParcelArt variant={chosen} opening={phase === "unwrapping"} mouthRef={mouthRef} />
             </motion.div>
           </div>
         )}

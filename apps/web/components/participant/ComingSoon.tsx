@@ -4,7 +4,7 @@ import { useState } from "react";
 import { roundName, type MeResponse, type RsvpStatus } from "@santa/shared";
 import { errorMessage } from "@/lib/api";
 import { PaperCard, TapeLabel } from "../Craft";
-import { GiftIcon, MoonIcon } from "../Icons";
+import { GiftIcon, MoonIcon, SparklesIcon } from "../Icons";
 import { ParcelArt } from "../ParcelArt";
 import { formatExchangeDate, RoundDetails } from "./AfterCard";
 import { useParticipantClient } from "./client";
@@ -46,7 +46,11 @@ export function ComingSoon({ me, token }: { me: MeResponse; token: string }) {
         </p>
       </header>
 
-      <PaperCard className="mt-8 px-6 pt-10 pb-8 text-center sm:px-9" tape="#E2A73B" tilt={-0.6}>
+      <PaperCard
+        className="mt-8 px-6 pt-10 pb-8 text-center sm:px-9"
+        tape="var(--color-mustard)"
+        tilt={-0.6}
+      >
         <div className="mx-auto w-24">
           <ParcelArt variant={2} />
         </div>
@@ -64,11 +68,15 @@ export function ComingSoon({ me, token }: { me: MeResponse; token: string }) {
           )}
         </p>
 
-        <hr className="my-6 border-t-2 border-dashed border-ink/15" />
+        <hr className="my-6 border-t-2 [border-style:var(--stitch)] border-ink/15" />
         <RoundDetails round={round} showDrawDate showTheme={false} />
       </PaperCard>
 
-      <PaperCard className="mt-8 px-6 pt-9 pb-8 text-center sm:px-9" tape="#2F5D50" tilt={0.5}>
+      <PaperCard
+        className="mt-8 px-6 pt-9 pb-8 text-center sm:px-9"
+        tape="var(--color-pine)"
+        tilt={0.5}
+      >
         {!me.canRsvp ? (
           <>
             <h2 className="font-hand text-4xl font-bold">Not on the list this time</h2>
@@ -106,7 +114,10 @@ export function ComingSoon({ me, token }: { me: MeResponse; token: string }) {
           </>
         ) : rsvp === "joining" ? (
           <>
-            <h2 className="font-hand text-4xl font-bold text-pine">You're in! 🎉</h2>
+            <h2 className="font-hand flex items-center justify-center gap-2 text-4xl font-bold text-pine">
+              You're in!
+              <SparklesIcon className="h-7 w-7" />
+            </h2>
             <p className="mt-2 text-lg">
               Come back to this same link {drawDay ? <>on {drawDay}</> : "after the draw"} to pick
               your parcel.

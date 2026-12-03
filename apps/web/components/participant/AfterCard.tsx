@@ -2,7 +2,8 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import { DIY_GIFT_IDEAS, type PublicRound, type Receiver } from "@santa/shared";
-import { Button, Heart, PaperCard } from "../Craft";
+import { Bullet } from "../Bullet";
+import { Heart, PaperCard } from "../Craft";
 
 export function formatExchangeDate(isoDate: string) {
   const date = new Date(`${isoDate}T12:00:00`);
@@ -58,25 +59,27 @@ interface Props {
   receiver: Receiver;
   /** Delay before sliding in, so it follows the reveal. */
   delay?: number;
+  /** Show it in place with no entrance (the reveal already slid it in; see RisingCard). */
+  instant?: boolean;
 }
 
 /** Slides up after the reveal: the round details and a few DIY gift ideas. */
-export function AfterCard({ round, receiver, delay = 0 }: Props) {
+export function AfterCard({ round, receiver, delay = 0, instant = false }: Props) {
   const reduce = useReducedMotion();
 
   return (
     <motion.div
-      initial={reduce ? { opacity: 0 } : { y: 80, opacity: 0 }}
+      initial={instant ? false : reduce ? { opacity: 0 } : { y: 80, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={
         reduce ? { duration: 0.4, delay } : { type: "spring", stiffness: 120, damping: 18, delay }
       }
       className="mt-10 space-y-8"
     >
-      <PaperCard className="px-6 pt-9 pb-7 sm:px-9" tape="#C8414B" tilt={-0.6}>
+      <PaperCard className="px-6 pt-9 pb-7 sm:px-9" tape="var(--color-berry)" tilt={-0.6}>
         <RoundDetails round={round} />
 
-        <hr className="my-6 border-t-2 border-dashed border-ink/15" />
+        <hr className="my-6 border-t-2 [border-style:var(--stitch)] border-ink/15" />
 
         <h2 className="font-hand text-center text-3xl font-bold">Make it by hand</h2>
         <p className="mt-1 text-center text-sm text-ink-soft">
@@ -86,9 +89,11 @@ export function AfterCard({ round, receiver, delay = 0 }: Props) {
           {ideasFor(receiver.name).map((idea, i) => (
             <li
               key={idea}
-              className="flex items-center gap-3 rounded-xl border-2 border-dashed border-ink/20 bg-white/50 px-4 py-3 font-semibold"
+              className="flex items-center gap-3 rounded-xl border-2 [border-style:var(--stitch)] border-ink/20 bg-well/50 px-4 py-3 font-semibold"
             >
-              <Button className="h-6 w-6 shrink-0" color={["#C8414B", "#2F5D50", "#E2A73B"][i]} />
+              <Bullet
+                color={["var(--color-berry)", "var(--color-pine)", "var(--color-mustard)"][i % 3]!}
+              />
               {idea}
             </li>
           ))}

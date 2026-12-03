@@ -1,7 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { PERSON_COLORS, type MeResponse, type RsvpStatus } from "@santa/shared";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  FALLBACK_LOOK,
+  PERSON_COLORS,
+  type AdminRound,
+  type Look,
+  type MeResponse,
+  type RsvpStatus,
+} from "@santa/shared";
+import { api } from "@/lib/api";
+import { useLookPolling } from "@/lib/look";
 import { CheckIcon, EyeIcon, RefreshIcon, XIcon } from "../Icons";
 import { Modal } from "../admin/Modal";
 import { ParticipantClientProvider, type ParticipantClient } from "./client";
@@ -27,23 +36,26 @@ interface Settings {
   parcels: number;
   rsvp: RsvpStatus | null;
   canRsvp: boolean;
+  /** A look id (see the Theme tab). */
+  look: string;
 }
 
 const DEFAULTS: Settings = {
   scenario: "pick",
   name: "Les",
-  giftee: "Priya",
+  giftee: "Les",
   theme: "DIY with Love",
   budget: "Up to AED 15",
   parcels: 6,
   rsvp: null,
   canRsvp: true,
+  look: "default",
 };
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Builds what the API would return for the chosen scenario. */
-function fakeMe(s: Settings): MeResponse {
+function fakeMe(s: Settings, looks: Look[]): MeResponse {
   const giftee = { name: s.giftee, color: PERSON_COLORS[3] };
   const base: MeResponse = {
     person: { name: s.name, color: PERSON_COLORS[0] },
@@ -63,6 +75,7 @@ function fakeMe(s: Settings): MeResponse {
     budget: s.budget,
     drawDate: "2026-12-10",
     exchangeDate: "2026-12-20",
+    look: looks.find((l) => l.id === s.look) ?? FALLBACK_LOOK,
   };
   if (s.scenario === "coming-soon") {
     return { ...base, round: { ...round, status: "draft" }, rsvp: s.rsvp, canRsvp: s.canRsvp };
@@ -84,6 +97,30 @@ function fakeMe(s: Settings): MeResponse {
  */
 export function TestPlayground() {
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
+
+  // The looks from the Theme tab, and the one the open round uses, kept live. This page only
+  // exists on the local dev server, where the admin API answers without a password; if it doesn't,
+  // it stays on the Default look. It only switches look when the round's look changes, so a look
+  // picked in Preview states isn't overridden.
+  const [looks, setLooks] = useState<Look[]>([]);
+  const lastSeenLook = useRef<string | null>(null);
+  const checkLook = useCallback(() => {
+    api<{ looks: Look[] }>("/admin/looks")
+      .then(({ looks }) =>
+        setLooks((old) => (JSON.stringify(old) === JSON.stringify(looks) ? old : looks)),
+      )
+      .catch(() => {});
+    api<{ rounds: AdminRound[] }>("/admin/rounds")
+      .then(({ rounds }) => {
+        const look = rounds.find((r) => r.status !== "closed")?.look;
+        if (!look || look === lastSeenLook.current) return;
+        lastSeenLook.current = look;
+        setSettings((s) => ({ ...s, look }));
+      })
+      .catch(() => {});
+  }, []);
+  useEffect(() => checkLook(), [checkLook]);
+  useLookPolling(checkLook);
   const [open, setOpen] = useState(false);
   // Bumping this remounts the view, resetting any pick or answer.
   const [run, setRun] = useState(0);
@@ -102,11 +139,11 @@ export function TestPlayground() {
     [settings.giftee],
   );
 
-  const me = fakeMe(settings);
+  const me = useMemo(() => fakeMe(settings, looks), [settings, looks]);
 
   return (
     <>
-      <main className="mx-auto w-full max-w-2xl px-4 pt-8 pb-32 sm:pt-12">
+      <main className="mx-auto w-full max-w-[52rem] px-4 pt-8 pb-32 sm:pt-12">
         <ParticipantClientProvider value={client}>
           {settings.scenario === "broken-link" ? (
             <Notice
@@ -136,6 +173,7 @@ export function TestPlayground() {
       <Modal open={open} title="Preview states" onClose={() => setOpen(false)}>
         <StatesForm
           initial={settings}
+          looks={looks.length ? looks : [FALLBACK_LOOK]}
           onCancel={() => setOpen(false)}
           onApply={(next) => {
             setSettings(next);
@@ -150,10 +188,12 @@ export function TestPlayground() {
 
 function StatesForm({
   initial,
+  looks,
   onApply,
   onCancel,
 }: {
   initial: Settings;
+  looks: Look[];
   onApply: (s: Settings) => void;
   onCancel: () => void;
 }) {
@@ -224,6 +264,23 @@ function StatesForm({
         <Field id="t-giftee" label="Giftee" value={s.giftee} onChange={(v) => set("giftee", v)} />
         <Field id="t-theme" label="Theme" value={s.theme} onChange={(v) => set("theme", v)} />
         <Field id="t-budget" label="Budget" value={s.budget} onChange={(v) => set("budget", v)} />
+        <div>
+          <label htmlFor="t-look" className="label">
+            Look
+          </label>
+          <select
+            id="t-look"
+            className="field"
+            value={s.look}
+            onChange={(e) => set("look", e.target.value)}
+          >
+            {looks.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </div>
         <div>
           <label htmlFor="t-parcels" className="label">
             Parcels on the table: {s.parcels}

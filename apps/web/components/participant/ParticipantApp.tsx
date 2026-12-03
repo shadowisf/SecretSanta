@@ -1,16 +1,18 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useState } from "react";
-import { roundName, type MeResponse, type Receiver } from "@santa/shared";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { roundName, type Look, type MeResponse, type Receiver } from "@santa/shared";
 import { api, ApiError, errorMessage } from "@/lib/api";
-import { celebrate } from "@/lib/confetti";
+import { prepareCelebration } from "@/lib/confetti";
+import { LookContext, useLook, useLookPolling } from "@/lib/look";
 import { PaperCard, TapeLabel } from "../Craft";
 import { GiftTag } from "../GiftTag";
 import { RefreshIcon } from "../Icons";
 import { ParcelArt } from "../ParcelArt";
 import { AfterCard } from "./AfterCard";
 import { ComingSoon } from "./ComingSoon";
+import { RisingCard } from "./RisingCard";
 import { useParticipantClient } from "./client";
 import { ParcelTable, type PickPhase } from "./ParcelTable";
 
@@ -41,8 +43,22 @@ export function ParticipantApp({ token }: { token: string }) {
     void load();
   }, [load]);
 
+  // Keep the round's look live: if the organizer changes it, an open page restyles in place
+  // (only the look is updated, so a pick or reveal in progress isn't disturbed).
+  const [liveLook, setLiveLook] = useState<Look | null>(null);
+  const checkLook = useCallback(() => {
+    api<MeResponse>(`/me/${encodeURIComponent(token)}`)
+      .then((fresh) => {
+        const look = fresh.round?.look ?? null;
+        // Only when it actually changed, so the page doesn't re-render every poll.
+        setLiveLook((old) => (JSON.stringify(old) === JSON.stringify(look) ? old : look));
+      })
+      .catch(() => {});
+  }, [token]);
+  useLookPolling(checkLook);
+
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 pt-8 pb-16 sm:pt-12">
+    <main className="mx-auto w-full max-w-[52rem] px-4 pt-8 pb-16 sm:pt-12">
       {state.status === "loading" && <Loading />}
       {state.status === "error" && (
         <Notice
@@ -58,13 +74,33 @@ export function ParticipantApp({ token }: { token: string }) {
           }
         />
       )}
-      {state.status === "ready" && <ParticipantView me={state.me} token={token} />}
+      {state.status === "ready" && (
+        <ParticipantView
+          me={
+            liveLook && state.me.round
+              ? { ...state.me, round: { ...state.me.round, look: liveLook } }
+              : state.me
+          }
+          token={token}
+        />
+      )}
     </main>
   );
 }
 
 /** Everything after loading: coming soon, not in this draw, the parcel table, or the reveal. */
 export function ParticipantView({ me, token }: { me: MeResponse; token: string }) {
+  // The page takes on the round's look (between rounds: the built-in colors), parcels included.
+  const look = me.round?.look ?? null;
+  useLook(look);
+  return (
+    <LookContext.Provider value={look}>
+      <ParticipantScreen me={me} token={token} />
+    </LookContext.Provider>
+  );
+}
+
+function ParticipantScreen({ me, token }: { me: MeResponse; token: string }) {
   if (!me.round) {
     return (
       <Notice
@@ -96,31 +132,68 @@ function Round({ me, token }: { me: MeResponse; token: string }) {
   const [error, setError] = useState<string | null>(null);
   const parcelCount = Math.min(Math.max(me.participantCount, 3), 9);
   const client = useParticipantClient();
+  // For the reveal (see RisingCard): the open box's rim, the card's final spot, and the table.
+  const mouthRef = useRef<HTMLDivElement>(null);
+  const targetRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLElement>(null);
+  const detailsRef = useRef<HTMLDivElement>(null);
 
   async function pick(index: number) {
     if (phase !== "table") return;
     setError(null);
     setChosen(index);
     const picked = client.pick(token);
+    void prepareCelebration(); // load it now so the burst doesn't stall the zoom later
+    // With a long table they may have scrolled down: glide back to the top, where the chosen
+    // parcel is heading (the stage sits just under the heading).
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
     try {
       if (reduce) {
         setReceiver((await picked).receiver);
-      } else {
-        setPhase("lifting");
-        const [res] = await Promise.all([picked, wait(900)]);
-        setReceiver(res.receiver);
-        setPhase("unwrapping");
-        await wait(1500);
-        void celebrate();
+        setPhase("revealed");
+        return;
       }
-      setJustRevealed(true);
-      setPhase("revealed");
+      setPhase("lifting");
+      const [res] = await Promise.all([picked, wait(900)]);
+      setReceiver(res.receiver);
+      // Ribbon, lid, then the card rises and zooms: all driven by RisingCard, which calls
+      // finishReveal once the card has landed.
+      setPhase("unwrapping");
     } catch (err) {
       setError(errorMessage(err));
       setChosen(null);
       setPhase("table");
     }
   }
+
+  // From the pick until the final layout, the person can't scroll (wheel, touch or keys). Blocking
+  // input rather than hiding overflow keeps the scrollbar, so nothing shifts sideways, and still
+  // lets the page glide itself back to the top.
+  const animating = phase === "lifting" || phase === "unwrapping";
+  useEffect(() => {
+    if (!animating) return;
+    const block = (e: Event) => e.preventDefault();
+    const scrollKeys = new Set([" ", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"]);
+    const blockKeys = (e: KeyboardEvent) => {
+      if (scrollKeys.has(e.key)) e.preventDefault();
+    };
+    window.addEventListener("wheel", block, { passive: false });
+    window.addEventListener("touchmove", block, { passive: false });
+    window.addEventListener("keydown", blockKeys);
+    return () => {
+      window.removeEventListener("wheel", block);
+      window.removeEventListener("touchmove", block);
+      window.removeEventListener("keydown", blockKeys);
+    };
+  }, [animating]);
+
+  // The card has landed exactly where the static reveal shows it, so swapping now moves nothing.
+  const finishReveal = useCallback(() => {
+    setJustRevealed(true);
+    setPhase("revealed");
+  }, []);
+
+  const unwrapping = phase === "unwrapping" && receiver !== null && !reduce;
 
   return (
     <>
@@ -129,9 +202,6 @@ function Round({ me, token }: { me: MeResponse; token: string }) {
         <h1 className="font-hand mt-4 text-6xl leading-none font-bold sm:text-7xl">
           Hi {me.person.name}!
         </h1>
-        <p className="mt-3 text-lg">
-          This month's theme: <strong className="text-berry">{round.theme}</strong>
-        </p>
       </header>
 
       {/* Announces the reveal to screen readers. */}
@@ -139,44 +209,70 @@ function Round({ me, token }: { me: MeResponse; token: string }) {
         {phase === "revealed" && receiver ? `You're gifting ${receiver.name}!` : ""}
       </p>
 
-      {phase === "revealed" ? (
-        receiver && (
-          <section className="mt-8">
-            <div className="relative">
-              <GiftTag name={receiver.name} color={receiver.color} swing={justRevealed} />
-              <div className="mx-auto -mt-6 w-36 opacity-90">
-                <ParcelArt variant={chosen ?? 0} opened />
+      <div className="relative mt-8">
+        {/*
+          Keys keep these two sections as separate elements: otherwise React reuses one <section>
+          and the revealed card would inherit the table's "hidden" style from the zoom.
+        */}
+        {phase === "revealed" && receiver ? (
+          <section key="revealed">
+            <div className="mx-auto w-72 sm:w-80">
+              <GiftTag name={receiver.name} color={receiver.color} />
+            </div>
+            {/* After the zoom it's already in place (slid in during the reveal), so no entrance. */}
+            <AfterCard round={round} receiver={receiver} instant={justRevealed} />
+          </section>
+        ) : (
+          <section key="table" ref={tableRef} aria-labelledby="pick-heading">
+            <div className="mb-6 text-center">
+              <h2 id="pick-heading" className="font-hand text-4xl font-bold">
+                {phase === "table" ? "Which parcel is yours?" : "Unwrapping…"}
+              </h2>
+              <p className="text-ink-soft">
+                {phase === "table" ? "One holds your giftee's name." : "Careful with the ribbon!"}
+              </p>
+            </div>
+            <ParcelTable
+              count={parcelCount}
+              phase={phase === "revealed" ? "unwrapping" : phase}
+              chosen={chosen}
+              onPick={pick}
+              mouthRef={mouthRef}
+            />
+            {error && (
+              <p role="alert" className="mt-4 text-center font-bold text-berry">
+                {error}
+              </p>
+            )}
+          </section>
+        )}
+
+        {unwrapping && (
+          <>
+            {/*
+              An invisible copy of the card exactly where the static reveal will show it (the top
+              of this block, centred), so the rising card knows its final spot.
+            */}
+            <div className="pointer-events-none absolute inset-x-0 top-0" aria-hidden="true">
+              <div ref={targetRef} className="invisible mx-auto w-72 sm:w-80">
+                <GiftTag name={receiver.name} color={receiver.color} />
+              </div>
+              {/* The details card in its final place, hidden until it slides in with the zoom. */}
+              <div ref={detailsRef} style={{ opacity: 0 }}>
+                <AfterCard round={round} receiver={receiver} instant />
               </div>
             </div>
-            <AfterCard
-              round={round}
+            <RisingCard
               receiver={receiver}
-              delay={justRevealed && !reduce ? 0.9 : 0}
+              mouthRef={mouthRef}
+              targetRef={targetRef}
+              tableRef={tableRef}
+              detailsRef={detailsRef}
+              onDone={finishReveal}
             />
-          </section>
-        )
-      ) : (
-        <section className="mt-8" aria-labelledby="pick-heading">
-          <div className="mb-6 text-center">
-            <h2 id="pick-heading" className="font-hand text-4xl font-bold">
-              {phase === "table" ? "Pick a parcel" : "Unwrapping…"}
-            </h2>
-            <p className="text-ink-soft">
-              {phase === "table"
-                ? "One of them has your giftee's name inside. Trust your heart."
-                : "Careful with the ribbon!"}
-            </p>
-          </div>
-          <div className="rounded-3xl bg-[#c9a676]/60 px-3 py-6 shadow-[inset_0_2px_12px_rgb(59_47_42/0.25)] sm:px-6">
-            <ParcelTable count={parcelCount} phase={phase} chosen={chosen} onPick={pick} />
-          </div>
-          {error && (
-            <p role="alert" className="mt-4 text-center font-bold text-berry">
-              {error}
-            </p>
-          )}
-        </section>
-      )}
+          </>
+        )}
+      </div>
     </>
   );
 }
