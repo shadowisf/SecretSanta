@@ -5,11 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { roundName, type Look, type MeResponse, type Receiver } from "@santa/shared";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { prepareCelebration } from "@/lib/confetti";
-import { LookContext, useLook, useLookPolling } from "@/lib/look";
+import { LookContext, useLook, useLookPolling, useRememberedLook } from "@/lib/look";
 import { useWording } from "@/lib/wording";
 import { PaperCard, TapeLabel } from "../Craft";
 import { GiftTag } from "../GiftTag";
 import { RefreshIcon } from "../Icons";
+import { RememberedLook } from "../RememberedLook";
 import { ParcelArt } from "../ParcelArt";
 import { AfterCard } from "./AfterCard";
 import { ComingSoon } from "./ComingSoon";
@@ -60,20 +61,26 @@ export function ParticipantApp({ token }: { token: string }) {
 
   return (
     <main className="mx-auto w-full max-w-[52rem] px-4 pt-8 pb-16 sm:pt-12">
-      {state.status === "loading" && <Loading />}
+      {state.status === "loading" && (
+        <RememberedLook>
+          <Loading />
+        </RememberedLook>
+      )}
       {state.status === "error" && (
-        <Notice
-          title={state.notFound ? "Hmm, that link doesn't look right" : "Something went wrong"}
-          body={state.message}
-          action={
-            state.notFound ? undefined : (
-              <button type="button" className="btn-primary" onClick={() => void load()}>
-                <RefreshIcon />
-                Try again
-              </button>
-            )
-          }
-        />
+        <RememberedLook>
+          <Notice
+            title={state.notFound ? "Hmm, that link doesn't look right" : "Something went wrong"}
+            body={state.message}
+            action={
+              state.notFound ? undefined : (
+                <button type="button" className="btn-primary" onClick={() => void load()}>
+                  <RefreshIcon />
+                  Try again
+                </button>
+              )
+            }
+          />
+        </RememberedLook>
       )}
       {state.status === "ready" && (
         <ParticipantView
@@ -91,8 +98,10 @@ export function ParticipantApp({ token }: { token: string }) {
 
 /** Everything after loading: coming soon, not in this draw, the parcel table, or the reveal. */
 export function ParticipantView({ me, token }: { me: MeResponse; token: string }) {
-  // The page takes on the round's look (between rounds: the built-in colors), parcels included.
-  const look = me.round?.look ?? null;
+  // The page takes on the round's look, parcels included. Between rounds it keeps the last look
+  // this browser saw, so it doesn't drop back to the default parcel.
+  const remembered = useRememberedLook();
+  const look = me.round?.look ?? remembered;
   useLook(look);
   return (
     <LookContext.Provider value={look}>
@@ -279,6 +288,8 @@ function Round({ me, token }: { me: MeResponse; token: string }) {
 
 function Loading() {
   const reduce = useReducedMotion();
+  // The remembered theme's gift and its name ("Finding your stocking…").
+  const words = useWording();
   return (
     <div className="flex flex-col items-center pt-20" role="status">
       <motion.div
@@ -288,7 +299,7 @@ function Loading() {
       >
         <ParcelArt variant={0} />
       </motion.div>
-      <p className="font-hand mt-4 text-3xl">Finding your gift…</p>
+      <p className="font-hand mt-4 text-3xl">Finding your {words.noun}…</p>
     </div>
   );
 }

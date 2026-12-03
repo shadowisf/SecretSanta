@@ -13,6 +13,7 @@ import { api } from "@/lib/api";
 import { useLookPolling } from "@/lib/look";
 import { CheckIcon, EyeIcon, RefreshIcon, XIcon } from "../Icons";
 import { Modal } from "../admin/Modal";
+import { RememberedLook } from "../RememberedLook";
 import { ParticipantClientProvider, type ParticipantClient } from "./client";
 import { Notice, ParticipantView } from "./ParticipantApp";
 import { Sep } from "../Sep";
@@ -148,10 +149,12 @@ export function TestPlayground() {
       <main className="mx-auto w-full max-w-[52rem] px-4 pt-8 pb-32 sm:pt-12">
         <ParticipantClientProvider value={client}>
           {!lookReady ? null : settings.scenario === "broken-link" ? (
-            <Notice
-              title="Hmm, that link doesn't look right"
-              body="We couldn't find that Secret Santa link. Double-check the link you were sent, or ask the organizer for a new one."
-            />
+            <RememberedLook look={me.round?.look ?? null}>
+              <Notice
+                title="Hmm, that link doesn't look right"
+                body="We couldn't find that Secret Santa link. Double-check the link you were sent, or ask the organizer for a new one."
+              />
+            </RememberedLook>
           ) : (
             <ParticipantView key={run} me={me} token="test" />
           )}

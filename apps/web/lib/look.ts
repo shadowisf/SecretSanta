@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { Look, LookFont } from "@santa/shared";
 
 /*
@@ -80,6 +80,12 @@ export function lookVariables(look: Look): Record<string, string> {
         : mix(card, "#ffffff", 0.7),
     "--color-on-highlight": textOn(highlight),
     "--page-glow": dark ? "rgb(255 255 255 / 0.05)" : "rgb(255 255 255 / 0.4)",
+    // Wrapping papers in the card and page colors would vanish against a dark page, so dark
+    // looks use lighter versions of them for gifts.
+    "--color-paper-light": dark ? mix(card, text, 0.32) : card,
+    "--color-paper-mid": dark
+      ? mix(page, text, 0.2)
+      : mix(page, dark ? "#000000" : "#5a4632", 0.12),
     "--ground-shadow": dark ? "rgb(0 0 0 / 0.6)" : "rgb(59 47 42 / 0.25)",
     "--shadow-tint": dark ? "0 0 0" : "59 47 42",
     "--font-hand": FONT_STACKS[look.headingFont],
@@ -100,6 +106,8 @@ export function lookStyle(look: Look): React.CSSProperties {
 }
 
 const STORAGE_KEY = "santa-look-vars";
+/** The whole last look (gift, card, wording…), for pages that show before the round is known. */
+const LOOK_KEY = "santa-look";
 
 /** Applies a look to the whole page (null = the built-in colors from globals.css). */
 export function applyLook(look: Look | null | undefined) {
@@ -114,9 +122,37 @@ export function applyLook(look: Look | null | undefined) {
   // Remembered so the next page load paints in this look straight away (see lib/lookBoot.ts).
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(vars));
+    if (look) localStorage.setItem(LOOK_KEY, JSON.stringify(look));
   } catch {
     // Storage blocked (e.g. private mode): the page still works, it may just flash on reload.
   }
+}
+
+const readRemembered = () => {
+  try {
+    return localStorage.getItem(LOOK_KEY);
+  } catch {
+    return null;
+  }
+};
+const noSubscribe = () => () => {};
+
+/**
+ * The last look this browser showed, for pages that appear before the round is known (the
+ * loading screen, a broken link, the homepage), so their gift matches the theme instead of the
+ * default parcel. Null on the server and in a browser that hasn't seen one yet.
+ */
+export function useRememberedLook(): Look | null {
+  const raw = useSyncExternalStore(noSubscribe, readRemembered, () => null);
+  return useMemo(() => {
+    if (!raw) return null;
+    try {
+      const look = JSON.parse(raw) as Look;
+      return look && typeof look === "object" && look.colors && look.touches ? look : null;
+    } catch {
+      return null;
+    }
+  }, [raw]);
 }
 
 /** Keeps the page in `look` while the calling component is on screen. */
