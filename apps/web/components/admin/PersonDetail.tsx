@@ -5,7 +5,7 @@ import {
   roundName,
   type AdminPerson,
   type AdminPersonDetail,
-  type RsvpPerson,
+  type PersonRef,
   dayInSentence,
   formatDate,
   formatTimestamp,
@@ -311,7 +311,7 @@ function CurrentRound({
 }
 
 /** A person's name with their color dot, blurred until matches are shown. */
-function Match({ person, shown }: { person: RsvpPerson; shown: boolean }) {
+function Match({ person, shown }: { person: PersonRef; shown: boolean }) {
   return (
     <span
       className={`inline-flex items-center gap-2 font-semibold transition ${shown ? "" : "blur-sm select-none"}`}

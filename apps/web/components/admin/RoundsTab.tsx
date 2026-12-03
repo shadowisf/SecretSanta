@@ -15,6 +15,7 @@ import {
 } from "@santa/shared";
 import { api, errorMessage } from "@/lib/api";
 import { ConfirmButton } from "./ConfirmButton";
+import { CopyLinkIcon } from "./CopyLinkIcon";
 import {
   ArchiveIcon,
   ArrowLeftIcon,
@@ -529,7 +530,10 @@ function RoundDetail({
                 ) : (
                   <HourglassIcon className="h-5 w-5 text-ink-soft" />
                 )}
-                <span className="min-w-0 flex-1 truncate">{a.giver.name}</span>
+                <span className="flex min-w-0 flex-1 items-center gap-1">
+                  <span className="truncate">{a.giver.name}</span>
+                  <CopyLinkIcon name={a.giver.name} token={a.giver.token} />
+                </span>
                 <span className="sr-only">
                   {a.redrawMarked
                     ? "marked for a redraw"
@@ -721,6 +725,7 @@ function DraftPanel({
                       style={{ background: p.color ?? "var(--color-ink-soft)" }}
                     />
                     {p.name}
+                    <CopyLinkIcon name={p.name} token={p.token} />
                   </li>
                 ))}
               </ul>
