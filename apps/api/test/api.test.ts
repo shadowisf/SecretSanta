@@ -548,6 +548,81 @@ describe("a full round", () => {
     await json(mark(ana.id, false), 409); // only while ongoing
   });
 
+  it("never hands out the same name twice when everyone picks at once", async () => {
+    const cookie = await login();
+    const names = ["Ana", "Ben", "Cy", "Dee", "Eve", "Fay", "Gus", "Hal"];
+    const ps = await addPeople(cookie, names);
+    // A few rounds, so the requests interleave in different ways.
+    for (let r = 0; r < 4; r++) {
+      const round = await createRound(cookie, ps, `Race ${r}`);
+      await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }));
+      // Three people have seen their giftee and are marked for a redraw...
+      const marked = ps.slice(0, 3);
+      for (const p of marked) await pick(p.token);
+      for (const p of marked) {
+        await json(
+          call(`/santa/admin/rounds/${round.id}/assignments/${p.id}`, {
+            method: "PATCH",
+            body: { marked: true },
+            cookie,
+          }),
+        );
+      }
+      // ...then they and everyone else pick at the same moment (marked people twice, like a
+      // double tap).
+      const pickers = [...marked, ...marked, ...ps.slice(3)];
+      const shown = await Promise.all(
+        pickers.map(async (p) => [p.id, await pick(p.token)] as const),
+      );
+
+      const saved = await assignmentsFor(cookie, round.id);
+      // Everyone was shown exactly the giftee that's saved for them...
+      for (const [id, res] of shown) {
+        const mine = saved.find((a) => a.giver.id === id)!;
+        expect(res.receiver.name).toBe(mine.receiver.name);
+      }
+      // ...nobody got themselves, every name is out exactly once, and the marks are used up.
+      expect(saved.every((a) => a.giver.id !== a.receiver.id)).toBe(true);
+      expect(new Set(saved.map((a) => a.receiver.id)).size).toBe(names.length);
+      expect(saved.every((a) => !a.redrawMarked && a.pickedAt !== null)).toBe(true);
+
+      await json(call(`/santa/admin/rounds/${round.id}/close`, { method: "POST", cookie }));
+    }
+  });
+
+  it("refuses to show a name that someone else also has", async () => {
+    const cookie = await login();
+    const ps = await addPeople(cookie, ["Ana", "Ben", "Cy"]);
+    const round = await createRound(cookie, ps);
+    await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }));
+    const [ana, ben] = ps as [AdminPerson, AdminPerson];
+
+    // Force the impossible: lift the one-Santa-per-person rule and give Ben Ana's giftee.
+    await env.DB.exec("DROP INDEX assignments_round_receiver");
+    try {
+      await env.DB.prepare(
+        `UPDATE assignments SET receiver_id =
+           (SELECT receiver_id FROM assignments WHERE round_id = ?1 AND giver_id = ?2)
+         WHERE round_id = ?1 AND giver_id = ?3`,
+      )
+        .bind(round.id, ana.id, ben.id)
+        .run();
+
+      for (const p of [ana, ben]) {
+        const res = await json<{ error: string }>(
+          call(`/santa/me/${p.token}/pick`, { method: "POST" }),
+          409,
+        );
+        expect(res.error).toBe("This person has already been picked. Please try again.");
+      }
+    } finally {
+      await env.DB.exec("DELETE FROM assignments");
+      await env.DB.exec(
+        "CREATE UNIQUE INDEX assignments_round_receiver ON assignments (round_id, receiver_id)",
+      );
+    }
+  });
+
   it("avoids last month's pairs in the next round", async () => {
     const cookie = await login();
     const ps = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee", "Eve", "Fay"]);
