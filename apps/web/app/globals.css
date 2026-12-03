@@ -1,18 +1,25 @@
 @import "tailwindcss";
 
+/* The Default look (no data-theme attribute). Rounds can switch to another look; see below. */
 @theme {
-  --color-kraft: #d9b98c;
-  --color-kraft-dark: #c19c6b;
-  --color-cream: #fdf6ec;
-  --color-berry: #c8414b;
-  --color-berry-dark: #a8323b;
-  --color-pine: #2f5d50;
-  --color-pine-dark: #234a3f;
-  --color-mustard: #e2a73b;
-  --color-ink: #3b2f2a;
-  --color-ink-soft: #6b5a50;
+  --color-kraft: #f4f1ec;
+  --color-kraft-dark: #e6e1d8;
+  --color-cream: #ffffff;
+  --color-berry: #d0393f;
+  --color-berry-dark: #b02c32;
+  --color-pine: #1f6f50;
+  --color-pine-dark: #185a41;
+  --color-mustard: #f2b33d;
+  --color-ink: #24211e;
+  --color-ink-soft: #6b645c;
+  /* Text on the accent colors (berry/pine buttons, badges, toasts). */
+  --color-on-accent: #ffffff;
+  /* The light wells inside cards (detail tiles, inputs, list rows). */
+  --color-well: #f8f6f2;
+  /* Text on the highlight color (mustard tape labels): stays dark in every look. */
+  --color-on-highlight: #24211e;
 
-  --font-hand: var(--font-caveat), "Caveat", "Comic Sans MS", cursive;
+  --font-hand: var(--font-nunito), "Nunito", ui-rounded, system-ui, sans-serif;
   --font-body: var(--font-nunito), "Nunito", ui-rounded, system-ui, sans-serif;
 }
 
@@ -26,7 +33,7 @@
     min-height: 100dvh;
     /* Kraft paper: a soft vignette plus fine SVG noise for grain. */
     background-image:
-      radial-gradient(ellipse at 50% 0%, rgb(255 255 255 / 0.25), transparent 60%),
+      radial-gradient(ellipse at 50% 0%, var(--page-glow), transparent 60%),
       url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.25 0 0 0 0 0.15 0 0 0 0.22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 
@@ -64,7 +71,7 @@
     content: "";
     position: absolute;
     inset: 8px;
-    border: 2px dashed rgb(59 47 42 / 0.22);
+    border: 2px var(--card-stitch) color-mix(in srgb, var(--color-ink) 22%, transparent);
     border-radius: 12px;
     pointer-events: none;
   }
@@ -72,6 +79,7 @@
   /* Tilted strip of washi tape, e.g. holding a card to the table. */
   .washi {
     @apply absolute h-7 w-24 opacity-90;
+    display: var(--tape);
     background: repeating-linear-gradient(
       -45deg,
       rgb(255 255 255 / 0.35) 0 6px,
@@ -90,20 +98,82 @@
       disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-primary {
-    @apply bg-berry text-cream hover:bg-berry-dark;
+    @apply bg-berry text-on-accent hover:bg-berry-dark;
   }
   .btn-pine {
-    @apply bg-pine text-cream hover:bg-pine-dark;
+    @apply bg-pine text-on-accent hover:bg-pine-dark;
   }
   .btn-ghost {
     @apply border-2 border-ink/25 text-ink hover:border-ink/50 hover:bg-ink/5;
   }
 
   .field {
-    @apply w-full rounded-xl border-2 border-ink/20 bg-white/70 px-4 py-2.5 text-ink placeholder:text-ink-soft/60
+    @apply w-full rounded-xl border-2 border-ink/20 bg-well/70 px-4 py-2.5 text-ink placeholder:text-ink-soft/60
       focus:border-pine focus:outline-none;
   }
   .label {
     @apply mb-1 block text-sm font-bold text-ink-soft;
   }
+}
+
+/* Modals (components/admin/Modal.tsx): spring up on open, drop away on close. */
+dialog.modal[open] {
+  animation: modal-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+dialog.modal[open]::backdrop {
+  animation: backdrop-in 0.24s ease-out;
+}
+dialog.modal[data-closing] {
+  animation: modal-out 0.16s ease-in forwards;
+}
+dialog.modal[data-closing]::backdrop {
+  animation: backdrop-out 0.16s ease-in forwards;
+}
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+}
+@keyframes modal-out {
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.modal[open],
+  dialog.modal[open]::backdrop,
+  dialog.modal[data-closing],
+  dialog.modal[data-closing]::backdrop {
+    animation: none;
+  }
+}
+
+/*
+ * Looks (themes) come from the database and are applied as CSS variables on <html> (see
+ * lib/look.ts); the values in @theme above are the Default look's. Roles: kraft = page, cream =
+ * cards, berry/pine = main accents, mustard = highlight, ink = text, on-accent = text on berry/pine,
+ * well = light panels in cards.
+ */
+:root {
+  --page-glow: rgb(255 255 255 / 0.6);
+  /*
+   * Handmade touches (a look setting): tilted cards and labels, washi tape, dashed stitching. The
+   * Default look has them off: straight, with clean solid edges.
+   */
+  --tilt: 0;
+  --tape: none;
+  --stitch: solid;
+  --card-stitch: none;
 }

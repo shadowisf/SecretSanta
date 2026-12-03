@@ -1,6 +1,8 @@
 "use client";
 
 import { motion } from "motion/react";
+import type { GiftObject, PatternSet } from "@santa/shared";
+import { useCurrentLook } from "@/lib/look";
 
 const heart = (fill: string) =>
   `url("data:image/svg+xml,${encodeURIComponent(
@@ -11,8 +13,14 @@ const stripes = (c: string) => `repeating-linear-gradient(45deg, ${c} 0 5px, tra
 const plaid = (c: string) =>
   `repeating-linear-gradient(0deg, ${c} 0 5px, transparent 5px 16px), repeating-linear-gradient(90deg, ${c} 0 5px, transparent 5px 16px)`;
 
-/** Hand-wrapped papers, each with its ribbon color. */
-export const PAPERS = [
+interface Paper {
+  paper: string;
+  pattern: string;
+  ribbon: string;
+}
+
+/** DIY with Love's original hand-wrapped papers, each with its ribbon color. */
+const DIY_PAPERS: readonly Paper[] = [
   { paper: "#C8414B", pattern: dots("#FDF6EC"), ribbon: "#E2A73B" },
   { paper: "#2F5D50", pattern: stripes("rgb(253 246 236 / .35)"), ribbon: "#C8414B" },
   { paper: "#E2A73B", pattern: heart("#C8414B"), ribbon: "#2F5D50" },
@@ -22,110 +30,360 @@ export const PAPERS = [
   { paper: "#7A5C99", pattern: heart("#FDF6EC"), ribbon: "#E2A73B" },
   { paper: "#C8414B", pattern: plaid("rgb(253 246 236 / .3)"), ribbon: "#FDF6EC" },
   { paper: "#2F5D50", pattern: dots("#E2A73B"), ribbon: "#FDF6EC" },
-] as const;
+];
 
-export function paperBackground(variant: number, shade = 0) {
-  const p = PAPERS[variant % PAPERS.length]!;
-  const tint = shade ? `linear-gradient(rgb(0 0 0 / ${shade}), rgb(0 0 0 / ${shade})), ` : "";
-  return `${tint}${p.pattern}, ${p.paper}`;
+const snow = (c: string) =>
+  `radial-gradient(${c} 15%, transparent 17%) 0 0/16px 16px, radial-gradient(${c} 9%, transparent 11%) 8px 8px/16px 16px`;
+const wide = (c: string) => `repeating-linear-gradient(-45deg, ${c} 0 9px, transparent 9px 20px)`;
+const checks = (c: string) =>
+  `conic-gradient(${c} 25%, transparent 0 50%, ${c} 0 75%, transparent 0) 0 0/16px 16px`;
+const bands = (c: string) => `repeating-linear-gradient(0deg, ${c} 0 4px, transparent 4px 12px)`;
+type Pattern = (color: string) => string;
+
+const token = (name: string) => `var(--color-${name})`;
+const tint = (name: string, percent: number) =>
+  `color-mix(in srgb, var(--color-${name}) ${percent}%, transparent)`;
+
+/**
+ * The other looks' papers: paper, pattern ink and ribbon come from the look's own colors (so they
+ * change with it), and each look has its own mix of patterns.
+ */
+const ROLES: readonly [paper: string, ink: [string, number], ribbon: string][] = [
+  ["berry", ["cream", 90], "mustard"],
+  ["pine", ["cream", 40], "berry"],
+  ["mustard", ["berry", 70], "pine"],
+  ["cream", ["berry", 40], "pine"],
+  ["kraft-dark", ["cream", 70], "berry"],
+  ["cream", ["pine", 40], "berry"],
+  ["berry", ["mustard", 60], "cream"],
+  ["pine", ["mustard", 80], "cream"],
+  ["mustard", ["pine", 45], "berry"],
+];
+const PATTERNS: Record<Exclude<PatternSet, "craft">, readonly Pattern[]> = {
+  mixed: [stripes, dots, wide, dots, stripes, checks, dots, stripes, dots],
+  plaid: [plaid, stripes, plaid, dots, plaid, plaid, stripes, plaid, dots],
+  snow: [snow, stripes, snow, dots, snow, bands, snow, dots, snow],
+  icing: [checks, dots, checks, wide, dots, checks, dots, checks, wide],
+  candy: [wide, stripes, wide, stripes, dots, wide, stripes, wide, dots],
+  aurora: [bands, dots, bands, snow, bands, stripes, bands, snow, bands],
+  elegant: [stripes, checks, dots, stripes, checks, plaid, stripes, dots, checks],
+};
+
+function papersFor(patterns: PatternSet): readonly Paper[] {
+  // The "craft" set is DIY with Love's hand-picked papers (fixed colors).
+  if (patterns === "craft") return DIY_PAPERS;
+  return ROLES.map(([paper, [ink, percent], ribbon], i) => ({
+    paper: token(paper),
+    pattern: PATTERNS[patterns][i]!(tint(ink, percent)),
+    ribbon: token(ribbon),
+  }));
+}
+
+function paperBackground(paper: Paper, shade = 0) {
+  const tintLayer = shade ? `linear-gradient(rgb(0 0 0 / ${shade}), rgb(0 0 0 / ${shade})), ` : "";
+  return `${tintLayer}${paper.pattern}, ${paper.paper}`;
+}
+
+/**
+ * The unwrap, in seconds from when it starts: the ribbon unties, a pause, the lid comes off,
+ * another pause, then whatever's inside rises out.
+ */
+const PAUSE = 0.3;
+const RIBBON_DONE = 0.6;
+const LID_START = RIBBON_DONE + PAUSE;
+const LID_DURATION = 0.7;
+/** When the box is open and empty, so the name card can start rising out of it (seconds). */
+export const RISE_START = LID_START + LID_DURATION + PAUSE;
+
+/** A ribbon tied in a bow at (x, y), with two short tails. */
+const bow = (x: number, y: number) => [
+  `M${x} ${y} C ${x - 22} ${y - 21}, ${x - 34} ${y + 1}, ${x} ${y}`,
+  `M${x} ${y} C ${x + 22} ${y - 21}, ${x + 34} ${y + 1}, ${x} ${y}`,
+  `M${x} ${y} C ${x - 5} ${y + 6}, ${x - 10} ${y + 10}, ${x - 14} ${y + 16}`,
+  `M${x} ${y} C ${x + 5} ${y + 6}, ${x + 10} ${y + 10}, ${x + 14} ${y + 16}`,
+];
+
+interface ObjectShape {
+  /** The body (always spanning 36%–95% from the top, so the rim is in the same place). */
+  body: { style?: React.CSSProperties; className?: string };
+  /** The part that lifts off (always covering the rim at 36–40%). */
+  lid: { className: string; style?: React.CSSProperties };
+  /** Strokes that "untie" first (in the 100×100 viewBox), the thicker ones first. */
+  ribbons: string[];
+  /** Where the knot sits. */
+  knot: [number, number];
+  /** How many of `ribbons` are the thick bands (the rest are the bow). */
+  bands: number;
+}
+
+/** The snowy tin is the cookie tin with a snow cap. */
+type Shape = Exclude<GiftObject, "snowy-tin">;
+const SHAPES: Record<Shape, ObjectShape> = {
+  parcel: {
+    body: { className: "rounded-md" },
+    lid: { className: "inset-x-[4%] top-[25%] h-[16%] rounded-md" },
+    ribbons: ["M50 25 L50 95", "M9 64 L91 64", ...bow(50, 25)],
+    knot: [50, 25],
+    bands: 2,
+  },
+  bag: {
+    // A gift bag: narrower at the top, with a gathered neck under the cord.
+    body: {
+      style: {
+        clipPath: "polygon(10% 0, 90% 0, 100% 90%, 96% 100%, 4% 100%, 0 90%)",
+        borderRadius: 0,
+      },
+    },
+    lid: {
+      // the ruffled top, scalloped along its bottom edge
+      className: "inset-x-[12%] top-[24%] h-[17%] rounded-t-lg",
+      style: {
+        WebkitMask:
+          "radial-gradient(circle at 50% 100%, transparent 5px, #000 5.5px) 0 100%/12px 9px repeat-x, linear-gradient(#000, #000) 0 0/100% calc(100% - 8px) no-repeat",
+        mask: "radial-gradient(circle at 50% 100%, transparent 5px, #000 5.5px) 0 100%/12px 9px repeat-x, linear-gradient(#000, #000) 0 0/100% calc(100% - 8px) no-repeat",
+      },
+    },
+    ribbons: ["M18 41 L82 41", ...bow(50, 41)],
+    knot: [50, 41],
+    bands: 1,
+  },
+  tin: {
+    // A round cookie tin: rounded bottom, a domed lid.
+    body: { style: { borderRadius: "6px 6px 38% 38% / 6px 6px 16% 16%" } },
+    lid: {
+      className: "inset-x-[5%] top-[24%] h-[17%]",
+      style: { borderRadius: "50% 50% 10px 10px / 70% 70% 10px 10px" },
+    },
+    ribbons: ["M50 26 L50 94", "M9 66 L91 66", ...bow(50, 26)],
+    knot: [50, 26],
+    bands: 2,
+  },
+  house: {
+    // A gingerbread house: the roof is what lifts off.
+    body: { className: "rounded-sm" },
+    lid: {
+      className: "inset-x-[2%] top-[10%] h-[31%]",
+      style: { clipPath: "polygon(50% 0, 100% 100%, 0 100%)" },
+    },
+    ribbons: ["M12 72 L88 72", ...bow(50, 17)],
+    knot: [50, 17],
+    bands: 1,
+  },
+  jar: {
+    // A candy jar: shoulders up to a neck, a screw cap on top.
+    body: {
+      style: {
+        clipPath: "polygon(20% 0, 80% 0, 100% 14%, 100% 100%, 0 100%, 0 14%)",
+        borderRadius: "0 0 14% 14% / 0 0 10% 10%",
+      },
+    },
+    lid: { className: "inset-x-[16%] top-[27%] h-[14%] rounded-md" },
+    ribbons: ["M22 45 L78 45", ...bow(50, 45)],
+    knot: [50, 45],
+    bands: 1,
+  },
+  lantern: {
+    // A paper lantern: cut corners and a pointed top.
+    body: {
+      style: {
+        clipPath: "polygon(8% 0, 92% 0, 100% 14%, 100% 86%, 92% 100%, 8% 100%, 0 86%, 0 14%)",
+      },
+    },
+    lid: {
+      className: "inset-x-[6%] top-[14%] h-[27%]",
+      style: { clipPath: "polygon(50% 0, 100% 100%, 0 100%)" },
+    },
+    ribbons: ["M9 68 L91 68", ...bow(50, 20)],
+    knot: [50, 20],
+    bands: 1,
+  },
+  chest: {
+    // A jewelry chest: a domed lid with gold trim.
+    body: { className: "rounded-b-xl rounded-t-sm" },
+    lid: {
+      className: "inset-x-[6%] top-[19%] h-[22%]",
+      style: { borderRadius: "50% 50% 8px 8px / 90% 90% 8px 8px" },
+    },
+    ribbons: ["M50 30 L50 94", "M9 64 L91 64", ...bow(50, 30)],
+    knot: [50, 30],
+    bands: 2,
+  },
+};
+
+/** Small extra touches drawn on top of an object's body (windows, glass, trim…). */
+function BodyDetails({ object, snowy }: { object: Shape; snowy: boolean }) {
+  if (object === "house") {
+    return (
+      <>
+        {/* icing windows and a door */}
+        {["left-[12%]", "right-[12%]"].map((side) => (
+          <span
+            key={side}
+            className={`absolute top-[22%] ${side} h-[24%] w-[22%] rounded-sm border-[3px] border-[var(--color-cream)] bg-[var(--color-mustard)]/80`}
+          />
+        ))}
+        <span className="absolute bottom-0 left-1/2 h-[38%] w-[24%] -translate-x-1/2 rounded-t-full border-[3px] border-b-0 border-[var(--color-cream)] bg-[color-mix(in_srgb,var(--color-ink)_55%,transparent)]" />
+      </>
+    );
+  }
+  if (object === "jar") {
+    // glass shine over the sweets
+    return (
+      <span className="absolute inset-y-[12%] left-[12%] w-[9%] rounded-full bg-white/35 blur-[1px]" />
+    );
+  }
+  if (object === "lantern") {
+    // the warm glow and the lantern's frame
+    return (
+      <>
+        <span className="absolute inset-[18%] rounded-full bg-[radial-gradient(var(--color-mustard),transparent_70%)] opacity-80" />
+        <span className="absolute inset-y-0 left-1/3 w-[3px] bg-[color-mix(in_srgb,var(--color-ink)_35%,transparent)]" />
+        <span className="absolute inset-y-0 right-1/3 w-[3px] bg-[color-mix(in_srgb,var(--color-ink)_35%,transparent)]" />
+      </>
+    );
+  }
+  if (object === "chest") {
+    // gold trim and a clasp
+    return (
+      <>
+        <span className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_4px_var(--color-mustard)]" />
+        <span className="absolute top-[14%] left-1/2 h-[18%] w-[14%] -translate-x-1/2 rounded-md bg-[var(--color-mustard)] shadow-[inset_0_-2px_0_rgb(0_0_0/0.2)]" />
+      </>
+    );
+  }
+  if (object === "tin") {
+    // embossed bands around the tin
+    return (
+      <>
+        <span className="absolute inset-x-0 top-[30%] h-[4px] bg-black/10" />
+        <span className="absolute inset-x-0 bottom-[22%] h-[4px] bg-black/10" />
+        {snowy && (
+          <span className="absolute inset-x-[6%] top-[42%] text-center text-[10px] tracking-[0.6em] text-white/70">
+            ❄❄❄
+          </span>
+        )}
+      </>
+    );
+  }
+  return null;
+}
+
+/** Touches on the lid: snow on the winter tin, icing on the roof, a ring on the lantern. */
+function LidDetails({ object, snowy }: { object: Shape; snowy: boolean }) {
+  if (object === "tin" && snowy) {
+    // a snow cap with drips
+    return (
+      <span className="absolute inset-x-[-2%] top-[-18%] h-[62%] rounded-[50%_50%_40%_40%] bg-white shadow-[0_2px_0_rgb(0_0_0/0.06)] [mask:radial-gradient(circle_at_50%_100%,transparent_5px,#000_5.5px)_0_100%/16px_8px_repeat-x,linear-gradient(#000,#000)_0_0/100%_calc(100%-6px)_no-repeat]" />
+    );
+  }
+  if (object === "house") {
+    // icing along the roof's eaves
+    return (
+      <span className="absolute inset-x-0 bottom-0 h-[16%] bg-[var(--color-cream)] [mask:radial-gradient(circle_at_50%_0,#000_5px,transparent_5.5px)_0_0/12px_100%_repeat-x]" />
+    );
+  }
+  if (object === "chest") {
+    return (
+      <span className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_4px_var(--color-mustard)]" />
+    );
+  }
+  return null;
 }
 
 interface Props {
-  variant: number;
-  /** Plays the unwrap: ribbon unties, lid lifts off, paper flaps fold open. */
+  variant: number; /** Plays the unwrap: the ribbon unties, then the lid lifts off, leaving the box open. */
   opening?: boolean;
-  /** Shows the parcel already unwrapped, without animating. */
+  /** Shows the parcel already unwrapped (lid off), without animating. */
   opened?: boolean;
+  /**
+   * An invisible marker along the box rim, as wide as the name card that rises out of it. The
+   * reveal measures it to know exactly where the card starts.
+   */
+  mouthRef?: React.Ref<HTMLDivElement>;
 }
 
 /**
  * A wrapped parcel drawn with CSS and SVG. It fills its (square) container, so size it from
  * the outside.
  */
-export function ParcelArt({ variant, opening = false, opened = false }: Props) {
-  const ribbon = PAPERS[variant % PAPERS.length]!.ribbon;
+export function ParcelArt({ variant, opening = false, opened = false, mouthRef }: Props) {
+  // Each look picks its wrapping papers and its gift object (see papersFor and SHAPES).
+  const look = useCurrentLook();
+  const papers = papersFor(look?.patterns ?? "mixed");
+  const paper = papers[variant % papers.length]!;
+  const ribbon = paper.ribbon;
+  const snowy = look?.object === "snowy-tin";
+  const object: Shape = !look || snowy ? (snowy ? "tin" : "parcel") : (look.object as Shape);
+  const shape = SHAPES[object];
   const open = opening || opened;
   const t = (delay: number, duration: number) =>
     opened ? { duration: 0 } : { delay, duration, ease: [0.45, 0, 0.2, 1] as const };
+
+  // The jar shows its sweets through the glass; everything else is wrapped in the paper.
+  const bodyBackground =
+    object === "jar"
+      ? `radial-gradient(circle, ${paper.paper} 0 32%, transparent 34%) 0 0/24px 24px, radial-gradient(circle, ${ribbon} 0 26%, transparent 28%) 12px 12px/24px 24px, color-mix(in srgb, var(--color-well) 75%, transparent)`
+      : paperBackground(paper);
 
   return (
     <div className="relative aspect-square w-full select-none" aria-hidden="true">
       {/* soft shadow on the table */}
       <div className="absolute inset-x-[10%] bottom-[1%] h-[8%] rounded-[50%] bg-ink/25 blur-[3px]" />
 
-      {/* box body: dark inside, with two paper flaps that fold open like doors */}
+      {/* marker along the rim, where the name card rises out (see `mouthRef`) */}
+      <div ref={mouthRef} className="pointer-events-none absolute inset-x-[14%] top-[36%] h-0" />
+
+      {/* the body: stays whole when opened */}
       <div
-        className="absolute inset-x-[9%] top-[36%] bottom-[5%] rounded-md bg-[#7d5b3a] shadow-[inset_0_10px_18px_rgb(0_0_0/0.45)]"
-        style={{ perspective: 600 }}
+        className={`absolute inset-x-[9%] top-[36%] bottom-[5%] overflow-hidden shadow-[inset_0_-8px_12px_rgb(0_0_0/0.12)] ${shape.body.className ?? ""}`}
+        style={{ background: bodyBackground, ...shape.body.style }}
       >
-        {(["left", "right"] as const).map((side) => (
-          <motion.div
-            key={side}
-            className={`absolute top-0 bottom-0 w-1/2 ${side === "left" ? "left-0 rounded-l-md" : "right-0 rounded-r-md"}`}
-            style={{
-              background: paperBackground(variant),
-              transformOrigin: side,
-              boxShadow: "inset 0 -6px 10px rgb(0 0 0 / .12)",
-            }}
-            initial={false}
-            animate={open ? { rotateY: side === "left" ? -118 : 118 } : { rotateY: 0 }}
-            transition={t(0.75, 0.6)}
-          />
-        ))}
+        <BodyDetails object={object} snowy={snowy} />
+        {/* the opening: dark inside. Always there, hidden under the lid until it lifts off. */}
+        <div className="absolute inset-x-0 top-0 h-[8%] bg-gradient-to-b from-[#3b2a1b] to-[#6b4b30]" />
       </div>
 
-      {/* lid */}
+      {/* the lid (or roof, cap, ruffle…): lifts straight up and fades away, in one smooth ease */}
       <motion.div
-        className="absolute inset-x-[4%] top-[25%] h-[14%] rounded-md shadow-[0_3px_4px_rgb(0_0_0/0.18)]"
-        style={{ background: paperBackground(variant, 0.08) }}
+        className={`absolute shadow-[0_3px_4px_rgb(0_0_0/0.18)] will-change-transform ${shape.lid.className}`}
+        style={{ background: paperBackground(paper, 0.08), ...shape.lid.style }}
         initial={false}
         animate={
           open
-            ? { y: "-260%", x: "-18%", rotate: -24, opacity: 0 }
-            : { y: 0, x: 0, rotate: 0, opacity: 1 }
+            ? { y: "-160%", rotate: -4, opacity: 0, transitionEnd: { display: "none" } }
+            : { y: "0%", rotate: 0, opacity: 1, display: "block" }
         }
-        transition={t(0.45, 0.55)}
-      />
+        transition={
+          opened
+            ? { duration: 0 }
+            : { delay: LID_START, duration: LID_DURATION, ease: [0.33, 1, 0.68, 1] }
+        }
+      >
+        <LidDetails object={object} snowy={snowy} />
+      </motion.div>
 
-      {/* ribbon and bow, drawn as strokes so they can "untie" */}
+      {/* ribbons and bow, drawn as strokes so they can "untie" */}
       <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full overflow-visible">
-        {[
-          "M50 25 L50 95",
-          "M9 64 L91 64",
-          "M50 25 C 28 4, 16 26, 50 25",
-          "M50 25 C 72 4, 84 26, 50 25",
-          "M50 25 C 45 31, 40 35, 36 41",
-          "M50 25 C 55 31, 60 35, 64 41",
-        ].map((d, i) => (
+        {shape.ribbons.map((d, i) => (
           <g key={d}>
             <motion.path
               d={d}
               fill="none"
-              stroke={ribbon}
-              strokeWidth={i < 2 ? 7 : 5}
+              // As a style, not an attribute: SVG attributes can't use the look's CSS colors.
+              style={{ stroke: ribbon }}
+              strokeWidth={i < shape.bands ? 7 : 5}
               strokeLinecap="round"
               initial={false}
               animate={open ? { pathLength: 0, opacity: 0 } : { pathLength: 1, opacity: 1 }}
               transition={t(i * 0.04, 0.5)}
             />
-            {/* twine texture */}
-            <motion.path
-              d={d}
-              fill="none"
-              stroke="rgb(255 255 255 / .35)"
-              strokeWidth={1.2}
-              strokeDasharray="2 3"
-              initial={false}
-              animate={open ? { opacity: 0 } : { opacity: 1 }}
-              transition={t(0, 0.2)}
-            />
           </g>
         ))}
         <motion.circle
-          cx={50}
-          cy={25}
+          cx={shape.knot[0]}
+          cy={shape.knot[1]}
           r={4.5}
-          fill={ribbon}
+          style={{ fill: ribbon }}
           initial={false}
           animate={open ? { scale: 0, opacity: 0 } : { scale: 1, opacity: 1 }}
           transition={t(0.3, 0.25)}

@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 
-/** A cream paper card held down by a strip (or two) of washi tape. */
+/** A cream paper card held down by a strip (or two) of washi tape. Colors follow the round's look. */
 export function PaperCard({
   children,
   className = "",
-  tape = "#E2A73B",
+  tape = "var(--color-mustard)",
   tilt = 0,
   as: Tag = "section",
 }: {
@@ -15,11 +15,14 @@ export function PaperCard({
   as?: "section" | "div" | "article";
 }) {
   return (
-    <Tag className={`paper-card ${className}`} style={tilt ? { rotate: `${tilt}deg` } : undefined}>
+    <Tag
+      className={`paper-card ${className}`}
+      style={tilt ? { rotate: `calc(${tilt}deg * var(--tilt))` } : undefined}
+    >
       {tape && (
         <span
           aria-hidden="true"
-          className="washi -top-3 left-1/2 -translate-x-1/2 -rotate-3"
+          className="washi -top-3 left-1/2 -translate-x-1/2 rotate-[calc(-3deg*var(--tilt))]"
           style={{ backgroundColor: tape }}
         />
       )}
@@ -30,7 +33,7 @@ export function PaperCard({
 
 export function Heart({
   className = "",
-  color = "#C8414B",
+  color = "var(--color-berry)",
 }: {
   className?: string;
   color?: string;
@@ -48,7 +51,7 @@ export function Heart({
 /** A little sewing button, for decoration. */
 export function Button({
   className = "",
-  color = "#2F5D50",
+  color = "var(--color-pine)",
 }: {
   className?: string;
   color?: string;
@@ -72,14 +75,14 @@ export function Button({
 /** Small hand-made label, like a strip of tape with writing on it. */
 export function TapeLabel({
   children,
-  color = "#E2A73B",
+  color = "var(--color-mustard)",
 }: {
   children: ReactNode;
   color?: string;
 }) {
   return (
     <span
-      className="inline-block -rotate-2 px-3 py-1 text-xs font-extrabold tracking-[0.18em] text-ink uppercase shadow-[0_1px_2px_rgb(59_47_42/0.25)]"
+      className="inline-block rotate-[calc(-2deg*var(--tilt))] px-3 py-1 text-xs font-extrabold tracking-[0.18em] text-on-highlight uppercase shadow-[0_1px_2px_rgb(59_47_42/0.25)]"
       style={{ backgroundColor: color }}
     >
       {children}

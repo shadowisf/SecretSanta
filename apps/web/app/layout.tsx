@@ -1,5 +1,19 @@
 import type { Metadata, Viewport } from "next";
-import { Caveat, Nunito } from "next/font/google";
+import {
+  Baloo_2,
+  Caveat,
+  Comfortaa,
+  Dancing_Script,
+  Fredoka,
+  Kalam,
+  Lora,
+  Mountains_of_Christmas,
+  Nunito,
+  Playfair_Display,
+  Quicksand,
+  Sniglet,
+} from "next/font/google";
+import { LOOK_BOOT_SCRIPT } from "@/lib/lookBoot";
 import "./globals.css";
 
 const caveat = Caveat({ subsets: ["latin"], weight: ["500", "700"], variable: "--font-caveat" });
@@ -8,6 +22,40 @@ const nunito = Nunito({
   weight: ["400", "600", "700", "800"],
   variable: "--font-nunito",
 });
+
+// Each round's look picks a heading/body pair from these (see html[data-theme] in globals.css).
+// Browsers only download a font when a page actually uses it.
+const mountains = Mountains_of_Christmas({
+  subsets: ["latin"],
+  weight: ["400", "700"],
+  variable: "--font-mountains",
+});
+const lora = Lora({ subsets: ["latin"], variable: "--font-lora" });
+const dancing = Dancing_Script({ subsets: ["latin"], variable: "--font-dancing" });
+const quicksand = Quicksand({ subsets: ["latin"], variable: "--font-quicksand" });
+const kalam = Kalam({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-kalam" });
+const sniglet = Sniglet({ subsets: ["latin"], weight: ["400", "800"], variable: "--font-sniglet" });
+const baloo = Baloo_2({ subsets: ["latin"], variable: "--font-baloo" });
+const fredoka = Fredoka({ subsets: ["latin"], variable: "--font-fredoka" });
+const comfortaa = Comfortaa({ subsets: ["latin"], variable: "--font-comfortaa" });
+const playfair = Playfair_Display({ subsets: ["latin"], variable: "--font-playfair" });
+
+const fontVariables = [
+  caveat,
+  nunito,
+  mountains,
+  lora,
+  dancing,
+  quicksand,
+  kalam,
+  sniglet,
+  baloo,
+  fredoka,
+  comfortaa,
+  playfair,
+]
+  .map((f) => f.variable)
+  .join(" ");
 
 export const metadata: Metadata = {
   title: "Secret Santa",
@@ -26,7 +74,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   // Browser extensions often add classes to <html>; don't warn about those hydration diffs.
   return (
-    <html lang="en" className={`${caveat.variable} ${nunito.variable}`} suppressHydrationWarning>
+    <html lang="en" className={fontVariables} suppressHydrationWarning>
+      <head>
+        {/* Paints in the last look this browser showed, before anything is drawn (no flash). */}
+        <script dangerouslySetInnerHTML={{ __html: LOOK_BOOT_SCRIPT }} />
+      </head>
       <body>{children}</body>
     </html>
   );
