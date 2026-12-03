@@ -39,6 +39,9 @@ export const GIFT_OBJECTS = [
   { key: "sack", name: "Santa's sack" },
   { key: "crate", name: "Wooden crate" },
   { key: "stocking", name: "Stocking" },
+  { key: "pumpkin", name: "Pumpkin" },
+  { key: "envelope", name: "Envelope" },
+  { key: "bundle", name: "Cloth bundle" },
 ] as const;
 export type GiftObject = (typeof GIFT_OBJECTS)[number]["key"];
 
@@ -55,6 +58,7 @@ export const CARD_STYLES = [
   { key: "scroll", name: "Scroll" },
   { key: "polaroid", name: "Photo print" },
   { key: "receipt", name: "Receipt" },
+  { key: "fortune", name: "Fortune slip" },
 ] as const;
 export type CardStyle = (typeof CARD_STYLES)[number]["key"];
 
@@ -71,6 +75,12 @@ export const BULLET_STYLES = [
   { key: "bell", name: "Bell" },
   { key: "tree", name: "Christmas tree" },
   { key: "holly", name: "Holly" },
+  { key: "crescent", name: "Crescent moon" },
+  { key: "diya", name: "Diya lamp" },
+  { key: "coin", name: "Lucky coin" },
+  { key: "pumpkin", name: "Pumpkin" },
+  { key: "balloon", name: "Balloon" },
+  { key: "firework", name: "Firework" },
 ] as const;
 export type BulletStyle = (typeof BULLET_STYLES)[number]["key"];
 
@@ -88,6 +98,9 @@ export const PATTERN_SETS = [
   { key: "burlap", name: "Burlap" },
   { key: "wood", name: "Wood grain" },
   { key: "stars", name: "Starry" },
+  { key: "geometric", name: "Geometric tiles" },
+  { key: "hearts", name: "Hearts" },
+  { key: "confetti", name: "Confetti" },
 ] as const;
 export type PatternSet = (typeof PATTERN_SETS)[number]["key"];
 

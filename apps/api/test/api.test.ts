@@ -760,7 +760,7 @@ describe("a full round", () => {
       (await json<{ looks: Look[] }>(call("/santa/admin/looks", { cookie }))).looks;
     const seeded = await list();
     expect(seeded.map((l) => l.id)).toContain("default");
-    expect(seeded).toHaveLength(14);
+    expect(seeded).toHaveLength(21);
     // Each starting theme has its own gift ideas; only DIY with Love is about making things.
     expect(seeded.find((l) => l.id === "diy")).toMatchObject({ ideasTitle: "Make it by hand" });
     expect(seeded.find((l) => l.id === "golden")!.ideas).toContain("Gold-foil chocolates");
