@@ -12,6 +12,7 @@ import {
 } from "@santa/shared";
 import { assignments, people, rsvps } from "../db/schema";
 import type { AppEnv, Db } from "../env";
+import { newId } from "../lib/crypto";
 import { fail, parseJson } from "../lib/http";
 import { lookOrDefault } from "../lib/looks";
 import { getDrawnRound, getOpenRound } from "../lib/rounds";
@@ -156,6 +157,22 @@ async function trySwap(db: Db, mine: AssignmentRow, other: AssignmentRow): Promi
   }
 }
 
+/** Whether someone (other than this person) in the round still hasn't opened their gift. */
+async function hasUnpickedSanta(db: Db, roundId: string, personId: string) {
+  const row = await db
+    .select({ id: assignments.id })
+    .from(assignments)
+    .where(
+      and(
+        eq(assignments.roundId, roundId),
+        isNull(assignments.pickedAt),
+        sql`${assignments.receiverId} <> ${personId}`,
+      ),
+    )
+    .get();
+  return !!row;
+}
+
 async function receiverInfo(db: Db, receiverId: string): Promise<Receiver> {
   const receiver = await db
     .select({ name: people.name, color: people.color })
@@ -190,6 +207,7 @@ publicRoutes.get("/:token", async (c) => {
     receiver: null,
     rsvp: null,
     canRsvp: false,
+    canJoinLate: false,
   };
   if (!round) return c.json(body);
 
@@ -201,10 +219,11 @@ publicRoutes.get("/:token", async (c) => {
     exchangeDate: round.exchangeDate,
     drawDate: round.drawDate,
     look: await lookOrDefault(db, round.look),
-    status: round.status === "drawn" ? "drawn" : "draft",
+    // Scheduled rounds still read as "coming soon"; the exchange day is still open for picking.
+    status: round.status === "drawn" || round.status === "exchange" ? "drawn" : "draft",
   };
   // Before the draw nobody has a match yet: just their joining/skipping answer.
-  if (round.status !== "drawn") {
+  if (round.status === "draft" || round.status === "scheduled") {
     body.canRsvp = person.active;
     body.rsvp = await rsvpFor(db, round.id, person.id);
     return c.json(body);
@@ -217,6 +236,10 @@ publicRoutes.get("/:token", async (c) => {
 
   body.participantCount = total?.n ?? 0;
   body.participating = !!assignment;
+  // Never answered before the draw: they can still join, while someone is still waiting to pick.
+  if (!assignment && person.active && !(await rsvpFor(db, round.id, person.id))) {
+    body.canJoinLate = await hasUnpickedSanta(db, round.id, person.id);
+  }
   // Marked for a redraw: show the parcel table again, as if they hadn't picked yet.
   if (assignment?.pickedAt && !assignment.redrawMarked) {
     body.hasPicked = true;
@@ -254,14 +277,83 @@ publicRoutes.post("/:token/pick", async (c) => {
   return c.json(body);
 });
 
+// Joining after the draw: someone who never answered taps "I'm joining" and goes straight to
+// picking. They're fitted into the chain through someone who hasn't opened their gift yet: that
+// person now gives to them, and they give to that person's old giftee. Nobody who has already seen
+// a name is changed.
+publicRoutes.post("/:token/join", async (c) => {
+  const db = c.var.db;
+  const person = await personByToken(db, c.req.param("token"));
+  const round = await getDrawnRound(db);
+  if (!round) fail(409, "There's no Secret Santa round open right now.");
+  if (!person.active) fail(409, "You're not on the list for this round. Ask the organizer.");
+  if (await myAssignment(db, round.id, person.id)) return c.json({ ok: true }); // already in
+  if (await rsvpFor(db, round.id, person.id)) {
+    fail(409, "You already answered for this round. Ask the organizer to add you.");
+  }
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const all = await db.select().from(assignments).where(eq(assignments.roundId, round.id));
+    if (all.some((a) => a.giverId === person.id)) return c.json({ ok: true });
+    const hosts = all.filter((a) => a.pickedAt === null && a.receiverId !== person.id);
+    if (hosts.length === 0) {
+      fail(409, "Everyone has already opened their gift, so it's too late to join this round.");
+    }
+    const host = hosts[secureRandomInt(hosts.length)]!;
+    try {
+      // All or nothing, and only if the host still hasn't picked and still has the same giftee
+      // (otherwise its row is still there, the re-insert clashes, and nothing changes).
+      await db.batch([
+        db
+          .delete(assignments)
+          .where(
+            and(
+              eq(assignments.id, host.id),
+              eq(assignments.receiverId, host.receiverId),
+              isNull(assignments.pickedAt),
+            ),
+          ),
+        db.insert(assignments).values([
+          { ...host, receiverId: person.id },
+          {
+            id: newId(),
+            roundId: round.id,
+            giverId: person.id,
+            receiverId: host.receiverId,
+            pickedAt: null,
+            redrawMarked: false,
+          },
+        ]),
+        db
+          .insert(rsvps)
+          .values({ roundId: round.id, personId: person.id, joining: true, updatedAt: Date.now() })
+          .onConflictDoUpdate({
+            target: [rsvps.roundId, rsvps.personId],
+            set: { joining: true, updatedAt: Date.now() },
+          }),
+      ]);
+      return c.json({ ok: true });
+    } catch (err) {
+      if (!/constraint/i.test(String((err as Error)?.message ?? err))) throw err;
+      // someone picked or joined at the same moment: look again
+    }
+  }
+  fail(409, "Lots of people are picking right now. Please try again in a moment.");
+});
+
 publicRoutes.put("/:token/rsvp", async (c) => {
   const db = c.var.db;
   const person = await personByToken(db, c.req.param("token"));
   const { joining } = await parseJson(c, rsvpSchema);
   const round = await getOpenRound(db);
   if (!round) fail(409, "There's no Secret Santa round coming up right now.");
-  if (round.status !== "draft") {
-    fail(409, "Names have already been drawn for this round, so it's too late to change.");
+  if (round.status !== "draft" && round.status !== "scheduled") {
+    // After the draw, someone who never answered can still say they're skipping (joining goes
+    // through POST /join instead, which puts them in the draw).
+    const inDraw = await myAssignment(db, round.id, person.id);
+    if (joining || inDraw) {
+      fail(409, "Names have already been drawn for this round, so it's too late to change.");
+    }
   }
   if (!person.active) fail(409, "You're not on the list for this round. Ask the organizer.");
 

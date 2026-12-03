@@ -1,6 +1,13 @@
 /** A draw needs at least this many active people (fewer would force a swap or a self-pair). */
 export const MIN_PARTICIPANTS = 3;
 
+/**
+ * Automatic steps (drawing a scheduled round, the exchange day, moving to past) happen at this
+ * hour, in this time zone.
+ */
+export const AUTO_HOUR = 9;
+export const AUTO_TIMEZONE = "Asia/Dubai";
+
 /** How many shuffles the draw tries while looking for one with no repeats from last round. */
 export const DRAW_ATTEMPTS = 200;
 

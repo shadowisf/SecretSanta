@@ -52,14 +52,18 @@ export function getOpenRound(db: Db) {
   return db
     .select()
     .from(rounds)
-    .where(inArray(rounds.status, ["draft", "drawn"]))
+    .where(inArray(rounds.status, ["draft", "scheduled", "drawn", "exchange"]))
     .orderBy(desc(rounds.createdAt))
     .get();
 }
 
 /** The round participants can currently pick in. */
 export function getDrawnRound(db: Db) {
-  return db.select().from(rounds).where(eq(rounds.status, "drawn")).get();
+  return db
+    .select()
+    .from(rounds)
+    .where(inArray(rounds.status, ["drawn", "exchange"]))
+    .get();
 }
 
 /** Pairs from the most recent earlier round that was drawn, so the new draw can avoid them. */
@@ -71,7 +75,7 @@ async function previousPairs(db: Db, round: RoundRow) {
       and(
         ne(rounds.id, round.id),
         lt(rounds.createdAt, round.createdAt),
-        inArray(rounds.status, ["drawn", "closed"]),
+        inArray(rounds.status, ["drawn", "exchange", "closed"]),
       ),
     )
     .orderBy(desc(rounds.createdAt))

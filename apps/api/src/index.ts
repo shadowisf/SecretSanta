@@ -5,6 +5,7 @@ import * as schema from "./db/schema";
 import type { AppEnv } from "./env";
 import { DEFAULT_LOOK_ID } from "@santa/shared";
 import { lookOrDefault } from "./lib/looks";
+import { runAutomations } from "./lib/schedule";
 import { getOpenRound } from "./lib/rounds";
 import { adminRoutes } from "./routes/admin";
 import { publicRoutes } from "./routes/public";
@@ -43,4 +44,14 @@ app.onError((err, c) => {
   return c.json({ error: "Something went wrong. Please try again." }, 500);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  // Hourly (see "triggers" in wrangler.jsonc): draws scheduled rounds and moves rounds along.
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(
+      runAutomations(drizzle(env.DB, { schema })).then((done) => {
+        if (done.length) console.log("automations:", done.join("; "));
+      }),
+    );
+  },
+} satisfies ExportedHandler<Env>;

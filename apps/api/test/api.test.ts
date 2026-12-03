@@ -13,7 +13,10 @@ import type {
   PickResponse,
   SessionResponse,
 } from "@santa/shared";
+import { drizzle } from "drizzle-orm/d1";
+import * as schema from "../src/db/schema";
 import app from "../src/index";
+import { runAutomations } from "../src/lib/schedule";
 import { signSession } from "../src/lib/session";
 
 const BASE = "https://santa-api.test";
@@ -548,7 +551,101 @@ describe("a full round", () => {
     await json(mark(ana.id, false), 409); // only while ongoing
   });
 
-  it("turns an ongoing round back into a draft", async () => {
+  it("draws a scheduled round at 9am UAE time on its drawing day, then runs it to the end", async () => {
+    const cookie = await login();
+    const db = drizzle(env.DB, { schema });
+    // UTC times: 9am in the UAE is 5am UTC.
+    const at = (iso: string) => new Date(iso);
+    const ps = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee"]);
+    const round = await createRound(cookie, ps.slice(0, 2)); // drawDate 2026-12-10, exchange 12-20
+    const status = async () =>
+      (await json<{ rounds: AdminRound[] }>(call("/santa/admin/rounds", { cookie }))).rounds[0]!
+        .status;
+    const schedule = (what: "schedule" | "unschedule") =>
+      call(`/santa/admin/rounds/${round.id}/${what}`, { method: "POST", cookie });
+
+    await json(schedule("schedule"));
+    expect(await status()).toBe("scheduled");
+    // Still "coming soon" for people, who can still answer.
+    expect(await me(ps[2]!.token)).toMatchObject({ round: { status: "draft" }, canRsvp: true });
+    await json(rsvp(ps[2]!.token, true)); // 3 joining now... but it's not time yet
+    await runAutomations(db, at("2026-12-10T04:59:00Z")); // 8:59am in Dubai
+    expect(await status()).toBe("scheduled");
+
+    // Cancelling and re-scheduling works; at 9am it draws.
+    await json(schedule("unschedule"));
+    expect(await status()).toBe("draft");
+    await json(schedule("schedule"));
+    await runAutomations(db, at("2026-12-10T05:00:00Z"));
+    expect(await status()).toBe("drawn");
+    expect(await assignmentsFor(cookie, round.id)).toHaveLength(3);
+
+    // On the exchange day at 9am it turns to "exchange" (people can still pick)...
+    await runAutomations(db, at("2026-12-20T04:00:00Z"));
+    expect(await status()).toBe("drawn");
+    await runAutomations(db, at("2026-12-20T05:00:00Z"));
+    expect(await status()).toBe("exchange");
+    expect((await pick(ps[0]!.token)).receiver.name).toBeTruthy();
+    // ...and a day later it's past.
+    await runAutomations(db, at("2026-12-21T04:59:00Z"));
+    expect(await status()).toBe("exchange");
+    await runAutomations(db, at("2026-12-21T05:00:00Z"));
+    expect(await status()).toBe("closed");
+  });
+
+  it("waits for 3 people before drawing a scheduled round", async () => {
+    const cookie = await login();
+    const db = drizzle(env.DB, { schema });
+    const ps = await addPeople(cookie, ["Ana", "Ben", "Cy"]);
+    const round = await createRound(cookie, ps.slice(0, 2));
+    await json(call(`/santa/admin/rounds/${round.id}/schedule`, { method: "POST", cookie }));
+    const done = await runAutomations(db, new Date("2026-12-10T06:00:00Z"));
+    expect(done.join()).toMatch(/only 2 joining/);
+    await json(rsvp(ps[2]!.token, true));
+    await runAutomations(db, new Date("2026-12-10T07:00:00Z")); // tries again the next hour
+    const { rounds } = await json<{ rounds: AdminRound[] }>(
+      call("/santa/admin/rounds", { cookie }),
+    );
+    expect(rounds[0]!.status).toBe("drawn");
+  });
+
+  it("lets someone who never answered join after the draw and pick straight away", async () => {
+    const cookie = await login();
+    const ps = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee", "Eve", "Fay"]);
+    const round = await createRound(cookie, ps.slice(0, 4)); // Eve and Fay never answer
+    await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }));
+    const [, , , , eve, fay] = ps as AdminPerson[];
+    const join = (token: string) => call(`/santa/me/${token}/join`, { method: "POST" });
+
+    expect(await me(eve!.token)).toMatchObject({ participating: false, canJoinLate: true });
+    const before = await assignmentsFor(cookie, round.id);
+    await json(join(eve!.token));
+    expect(await me(eve!.token)).toMatchObject({ participating: true, hasPicked: false });
+    const eves = await pick(eve!.token);
+    expect(eves.receiver.name).not.toBe("Eve");
+
+    const after = await assignmentsFor(cookie, round.id);
+    expect(after).toHaveLength(5);
+    expect(new Set(after.map((a) => a.receiver.id)).size).toBe(5);
+    expect(after.every((a) => a.giver.id !== a.receiver.id)).toBe(true);
+    // Only one existing person's giftee changed, and they hadn't picked.
+    const changed = before.filter(
+      (b) => after.find((a) => a.giver.id === b.giver.id)!.receiver.id !== b.receiver.id,
+    );
+    expect(changed).toHaveLength(1);
+
+    // Skipping late is just an answer; once everyone has picked, nobody can join any more.
+    await json(rsvp(fay!.token, false));
+    expect(await me(fay!.token)).toMatchObject({ canJoinLate: false });
+    await json(rsvp(fay!.token, true), 409);
+    for (const p of ps.slice(0, 4)) await pick(p.token);
+    const lateComer = (await addPeople(cookie, ["Gus"]))[0]!;
+    expect(await me(lateComer.token)).toMatchObject({ canJoinLate: false });
+    const tooLate = await json<{ error: string }>(join(lateComer.token), 409);
+    expect(tooLate.error).toMatch(/too late/);
+  });
+
+  it("turns an active round back into a draft", async () => {
     const cookie = await login();
     const ps = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee"]);
     const round = await createRound(cookie, ps);

@@ -102,7 +102,9 @@ export const looks = sqliteTable("looks", {
   touches: text("touches", { mode: "json" })
     .$type<LookTouches>()
     .notNull()
-    .default({ tilt: true, giftTilt: true, tape: true, seam: true, dashed: true }),
+    // The stored default predates "snow" (a missing touch counts as off); left as is so the
+    // column doesn't need rebuilding.
+    .default({ tilt: true, giftTilt: true, tape: true, seam: true, dashed: true } as LookTouches),
   /** Gift ideas under the reveal: heading, intro line, and the list (JSON). */
   ideasTitle: text("ideas_title").notNull().default("Gift ideas"),
   ideasIntro: text("ideas_intro").notNull().default("A few ideas to get you started:"),

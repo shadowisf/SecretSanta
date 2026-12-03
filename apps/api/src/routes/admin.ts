@@ -276,7 +276,9 @@ adminRoutes.patch("/rounds/:id", async (c) => {
 adminRoutes.post("/rounds/:id/draw", async (c) => {
   const db = c.var.db;
   const round = await getRoundOr404(db, c.req.param("id"));
-  if (round.status !== "draft") fail(409, "This round has already been drawn.");
+  if (round.status !== "draft" && round.status !== "scheduled") {
+    fail(409, "This round has already been drawn.");
+  }
   const repeats = await performDraw(db, round);
   const body: DrawResponse = { round: await getAdminRound(db, round.id), repeats };
   return c.json(body);
@@ -286,19 +288,40 @@ adminRoutes.post("/rounds/:id/redraw", async (c) => {
   const db = c.var.db;
   const { force } = await parseJson(c, redrawSchema);
   const round = await getRoundOr404(db, c.req.param("id"));
-  if (round.status !== "drawn") fail(409, "Only a drawn round can be re-drawn.");
+  if (round.status !== "drawn" && round.status !== "exchange") {
+    fail(409, "Only a drawn round can be re-drawn.");
+  }
   const repeats = await performDraw(db, round, { redraw: true, force });
   const body: DrawResponse = { round: await getAdminRound(db, round.id), repeats };
   return c.json(body);
 });
 
-// Back to draft: an ongoing round's pairings are deleted and links show "coming soon" again, with
+// Schedule: the round stays "coming soon", and names are drawn automatically at 9am (UAE time) on
+// its drawing day, as long as at least 3 people are joining by then (see lib/schedule.ts).
+adminRoutes.post("/rounds/:id/schedule", async (c) => {
+  const db = c.var.db;
+  const round = await getRoundOr404(db, c.req.param("id"));
+  if (round.status !== "draft") fail(409, "Only a draft round can be scheduled.");
+  if (!round.drawDate) fail(409, "Set a drawing day first, so it knows when to draw.");
+  await db.update(rounds).set({ status: "scheduled" }).where(eq(rounds.id, round.id));
+  return c.json({ round: await getAdminRound(db, round.id) });
+});
+
+adminRoutes.post("/rounds/:id/unschedule", async (c) => {
+  const db = c.var.db;
+  const round = await getRoundOr404(db, c.req.param("id"));
+  if (round.status !== "scheduled") fail(409, "This round isn't scheduled.");
+  await db.update(rounds).set({ status: "draft" }).where(eq(rounds.id, round.id));
+  return c.json({ round: await getAdminRound(db, round.id) });
+});
+
+// Back to draft: an active round's pairings are deleted and links show "coming soon" again, with
 // joining and skipping open. Everyone's joining/skipping answers are kept, so it can simply be
 // drawn again (with any changes) later.
 adminRoutes.post("/rounds/:id/undraw", async (c) => {
   const db = c.var.db;
   const round = await getRoundOr404(db, c.req.param("id"));
-  if (round.status !== "drawn") fail(409, "Only an ongoing round can go back to draft.");
+  if (round.status !== "drawn") fail(409, "Only an active round can go back to draft.");
   await db.batch([
     db.delete(assignments).where(eq(assignments.roundId, round.id)),
     db.update(rounds).set({ status: "draft" }).where(eq(rounds.id, round.id)),
@@ -382,7 +405,9 @@ adminRoutes.patch("/rounds/:id/assignments/:personId", async (c) => {
   const db = c.var.db;
   const { marked } = await parseJson(c, redrawMarkSchema);
   const round = await getRoundOr404(db, c.req.param("id"));
-  if (round.status !== "drawn") fail(409, "Redraws only work while the round is ongoing.");
+  if (round.status !== "drawn" && round.status !== "exchange") {
+    fail(409, "Redraws only work while the round is active.");
+  }
   const all = await db.select().from(assignments).where(eq(assignments.roundId, round.id));
   const mine = all.find((a) => a.giverId === c.req.param("personId"));
   if (!mine) fail(404, "That person isn't in this round's draw.");

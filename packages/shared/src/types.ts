@@ -1,6 +1,11 @@
 import type { Look } from "./looks";
 
-export type RoundStatus = "draft" | "drawn" | "closed";
+/**
+ * A round's life: draft (coming soon, people answer) → scheduled (same, but names get drawn
+ * automatically on the drawing day) → drawn (active: people pick) → exchange (the exchange day)
+ * → closed (past). The automatic steps happen at 9am UAE time (see AUTO_HOUR).
+ */
+export type RoundStatus = "draft" | "scheduled" | "drawn" | "exchange" | "closed";
 
 export interface ApiError {
   error: string;
@@ -17,8 +22,9 @@ export interface PublicRound {
   drawDate: string | null;
   /** The round's visual theme, in full (the page styles itself from it). */
   look: Look;
-  /** "draft" = coming soon (names not drawn yet); "drawn" = open for picking. */
-  status: Exclude<RoundStatus, "closed">;
+  /** "draft" = coming soon (names not drawn yet, even if scheduled); "drawn" = open for picking
+   * (including on the exchange day). */
+  status: "draft" | "drawn";
 }
 
 export interface Receiver {
@@ -42,6 +48,11 @@ export interface MeResponse {
   rsvp: RsvpStatus | null;
   /** False when the organizer has deactivated them, so they can't join this round. */
   canRsvp: boolean;
+  /**
+   * Names are already drawn but this person never answered: they can still join, and go
+   * straight to picking (only while someone else is still waiting to pick).
+   */
+  canJoinLate: boolean;
 }
 
 export type RsvpStatus = "joining" | "skipping";

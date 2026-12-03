@@ -5,6 +5,9 @@
   "compatibility_date": "2026-11-30",
   "workers_dev": true,
   "observability": { "enabled": true },
+  // Every hour: draws scheduled rounds at 9am UAE time on their drawing day, and moves rounds to
+  // "exchange" and then "past" (see src/lib/schedule.ts).
+  "triggers": { "crons": ["0 * * * *"] },
   "d1_databases": [
     {
       "binding": "DB",
