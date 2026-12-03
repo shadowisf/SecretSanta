@@ -70,10 +70,16 @@ export interface AdminRsvps {
   noAnswer: RsvpPerson[];
 }
 
-export interface RsvpPerson {
+/** A person as shown in lists: name and tag color. */
+export interface PersonRef {
   id: string;
   name: string;
   color: string | null;
+}
+
+/** Someone in a round's joining/skipping lists, with their link token (admin only). */
+export interface RsvpPerson extends PersonRef {
+  token: string;
 }
 
 /** POST /santa/me/:token/pick */
@@ -109,7 +115,8 @@ export interface AdminRound {
 }
 
 export interface AdminAssignment {
-  giver: { id: string; name: string; color: string | null };
+  /** The giver's link token is included (admin only), for copying their link. */
+  giver: { id: string; name: string; color: string | null; token: string };
   receiver: { id: string; name: string; color: string | null };
   pickedAt: number | null;
   /** Marked for a redraw: their link shows the parcel table again until they pick once more. */
@@ -144,15 +151,15 @@ export interface AdminPersonDetail {
     rsvp: RsvpStatus | null;
     /** Whether they're in the draw (drawn rounds). */
     inDraw: boolean;
-    giftee: RsvpPerson | null;
+    giftee: PersonRef | null;
     pickedAt: number | null;
   } | null;
   /** Every round they were drawn in, newest first. */
   history: {
     round: { id: string; label: string; status: RoundStatus; exchangeDate: string };
-    giftee: RsvpPerson;
+    giftee: PersonRef;
     /** Who drew them as a giftee in that round. */
-    santa: RsvpPerson | null;
+    santa: PersonRef | null;
     pickedAt: number | null;
   }[];
 }

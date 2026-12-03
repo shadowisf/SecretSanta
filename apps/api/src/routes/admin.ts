@@ -353,7 +353,13 @@ adminRoutes.get("/rounds/:id/rsvps", async (c) => {
   const round = await getRoundOr404(db, c.req.param("id"));
   // Every active person, plus their answer for this round if they've given one.
   const rows = await db
-    .select({ id: people.id, name: people.name, color: people.color, joining: rsvps.joining })
+    .select({
+      id: people.id,
+      name: people.name,
+      color: people.color,
+      token: people.token,
+      joining: rsvps.joining,
+    })
     .from(people)
     .leftJoin(rsvps, and(eq(rsvps.personId, people.id), eq(rsvps.roundId, round.id)))
     .where(eq(people.active, true))
@@ -376,6 +382,7 @@ adminRoutes.get("/rounds/:id/assignments", async (c) => {
       giverId: giver.id,
       giverName: giver.name,
       giverColor: giver.color,
+      giverToken: giver.token,
       receiverId: receiver.id,
       receiverName: receiver.name,
       receiverColor: receiver.color,
@@ -389,7 +396,7 @@ adminRoutes.get("/rounds/:id/assignments", async (c) => {
     .orderBy(asc(giver.name));
 
   const list: AdminAssignment[] = rows.map((r) => ({
-    giver: { id: r.giverId, name: r.giverName, color: r.giverColor },
+    giver: { id: r.giverId, name: r.giverName, color: r.giverColor, token: r.giverToken },
     receiver: { id: r.receiverId, name: r.receiverName, color: r.receiverColor },
     pickedAt: r.pickedAt,
     redrawMarked: r.redrawMarked,
