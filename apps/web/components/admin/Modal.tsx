@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { XIcon } from "../Icons";
 
 /**
@@ -12,19 +12,46 @@ export function Modal({
   title,
   onClose,
   children,
+  wide = false,
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  /** Room for bigger content, like the theme editor. */
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Keeps the content on screen while the closing animation plays. Callers often stop rendering
+  // the content the moment they close (e.g. `{editing && <Form />}`), so hold on to the last
+  // content we had while open and keep showing that until the dialog has animated out.
+  const [showContent, setShowContent] = useState(open);
+  const [lastContent, setLastContent] = useState<React.ReactNode>(children);
+  if (open && lastContent !== children) setLastContent(children);
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
+    if (open) {
+      setShowContent(true);
+      dialog.removeAttribute("data-closing");
+      if (!dialog.open) dialog.showModal();
+      return;
+    }
+    if (!dialog.open) return;
+    // Play the closing animation (see .modal in globals.css), then really close.
+    dialog.setAttribute("data-closing", "");
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      dialog.close();
+      dialog.removeAttribute("data-closing");
+      setShowContent(false);
+    };
+    dialog.addEventListener("animationend", finish, { once: true });
+    const fallback = setTimeout(finish, 300); // e.g. reduced motion: no animation runs
+    return () => clearTimeout(fallback);
   }, [open]);
 
   return (
@@ -32,11 +59,16 @@ export function Modal({
       ref={ref}
       aria-label={title}
       onClose={onClose}
+      // Escape would snap the dialog shut; close through onClose instead so it animates out.
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
       // Clicking the dimmed backdrop (the dialog element itself, outside the card) closes it.
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl bg-transparent p-0 backdrop:bg-ink/50"
+      className={`modal m-auto w-[calc(100%-2rem)] ${wide ? "max-w-3xl" : "max-w-lg"} rounded-2xl bg-transparent p-0 backdrop:bg-ink/50`}
     >
       <div className="paper-card px-6 pt-8 pb-6 sm:px-8">
         <div className="relative flex items-start justify-between gap-4">
@@ -50,7 +82,7 @@ export function Modal({
             <XIcon className="h-5 w-5" />
           </button>
         </div>
-        <div className="relative mt-5">{open && children}</div>
+        <div className="relative mt-5">{showContent && (open ? children : lastContent)}</div>
       </div>
     </dialog>
   );

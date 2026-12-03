@@ -15,7 +15,12 @@ import { ConfirmButton } from "./ConfirmButton";
 import {
   ArchiveIcon,
   ArrowLeftIcon,
+  CheckCircleIcon,
   CheckIcon,
+  ClockIcon,
+  GiftIcon,
+  HourglassIcon,
+  MoonIcon,
   PencilIcon,
   PlusIcon,
   RefreshIcon,
@@ -24,6 +29,7 @@ import {
   XIcon,
 } from "../Icons";
 import { Modal } from "./Modal";
+import { useToast } from "./Toast";
 import { WhoGotWho } from "./WhoGotWho";
 
 /** What the Rounds tab is showing: the list, the new-round form, or one round's details. */
@@ -49,7 +55,7 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
   const [view, setView] = useState<View>({ kind: "list" });
   const [assignments, setAssignments] = useState<AdminAssignment[]>([]);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   // A round being edited from the list's pencil button.
   const [editingFromList, setEditingFromList] = useState<AdminRound | null>(null);
@@ -106,7 +112,6 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
    */
   async function act(fn: () => Promise<ActionResult>) {
     setError("");
-    setNotice("");
     setBusy(true);
     let result: ActionResult = undefined;
     try {
@@ -115,7 +120,7 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
       report(err);
     }
     setView(await load(result?.view ?? view));
-    if (result?.message) setNotice(result.message);
+    if (result?.message) toast(result.message);
     setBusy(false);
   }
 
@@ -145,11 +150,6 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
         </button>
       )}
       {error && <ErrorBox error={error} />}
-      {notice && (
-        <p role="status" className="mb-5 rounded-xl bg-pine/10 px-4 py-2 font-bold text-pine">
-          {notice}
-        </p>
-      )}
 
       {view.kind === "list" && (
         <RoundList
@@ -164,7 +164,6 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
             })
           }
           onNew={() => {
-            setNotice("");
             setError("");
             setView({ kind: "new" });
           }}
@@ -262,7 +261,7 @@ function RoundList({
           {sorted.map((r) => (
             <li
               key={r.id}
-              className="flex items-center gap-2 rounded-2xl border-2 border-dashed border-ink/20 bg-white/40 pr-3 transition hover:border-ink/35 hover:bg-white/70"
+              className="flex items-center gap-2 rounded-2xl border-2 [border-style:var(--stitch)] border-ink/20 bg-well/40 pr-3 transition hover:border-ink/35 hover:bg-well/70"
             >
               <button
                 type="button"
@@ -309,7 +308,7 @@ function RoundList({
 
 const STATUS_TAGS = {
   draft: { text: "Draft", className: "bg-mustard text-ink" },
-  drawn: { text: "Ongoing", className: "bg-pine text-cream" },
+  drawn: { text: "Ongoing", className: "bg-pine text-on-accent" },
   closed: { text: "Past", className: "bg-ink/10 text-ink-soft" },
 } as const;
 
@@ -472,11 +471,56 @@ function RoundDetail({
             {assignments.map((a) => (
               <li
                 key={a.giver.id}
-                className="flex items-center gap-3 rounded-xl bg-white/50 px-4 py-2 font-semibold"
+                className="flex items-center gap-3 rounded-xl bg-well/50 px-4 py-2 font-semibold"
               >
-                <span aria-hidden="true">{a.pickedAt ? "✅" : "⏳"}</span>
-                {a.giver.name}
-                <span className="sr-only">{a.pickedAt ? "has picked" : "hasn't picked yet"}</span>
+                {a.redrawMarked ? (
+                  <RefreshIcon className="h-5 w-5 text-mustard" />
+                ) : a.pickedAt ? (
+                  <CheckCircleIcon className="h-5 w-5 text-pine" />
+                ) : (
+                  <HourglassIcon className="h-5 w-5 text-ink-soft" />
+                )}
+                <span className="min-w-0 flex-1 truncate">{a.giver.name}</span>
+                <span className="sr-only">
+                  {a.redrawMarked
+                    ? "marked for a redraw"
+                    : a.pickedAt
+                      ? "has picked"
+                      : "hasn't picked yet"}
+                </span>
+                {/* Only people who've picked can be marked: their link then shows the parcels again. */}
+                {round.status === "drawn" && (a.pickedAt || a.redrawMarked) && (
+                  <button
+                    type="button"
+                    aria-pressed={a.redrawMarked}
+                    title={
+                      a.redrawMarked
+                        ? `${a.giver.name}'s link shows the parcels again. Click to cancel.`
+                        : `Let ${a.giver.name} pick again (swapping with someone who hasn't picked)`
+                    }
+                    onClick={() =>
+                      act(async () => {
+                        await api(`/admin/rounds/${round.id}/assignments/${a.giver.id}`, {
+                          method: "PATCH",
+                          body: { marked: !a.redrawMarked },
+                        });
+                        return {
+                          message: a.redrawMarked
+                            ? `Redraw cancelled for ${a.giver.name}.`
+                            : `${a.giver.name} is marked for a redraw: their link shows the parcels again.`,
+                        };
+                      })
+                    }
+                    className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                      a.redrawMarked
+                        ? "bg-mustard text-ink hover:bg-mustard/80"
+                        : "border-2 border-ink/20 text-ink-soft hover:border-ink/40 hover:text-ink"
+                    }`}
+                  >
+                    <RefreshIcon className="h-3.5 w-3.5" />
+                    {a.redrawMarked ? "Marked for redraw" : "Mark for redraw"}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -593,10 +637,10 @@ function DraftPanel({
   act: (fn: () => Promise<ActionResult>) => Promise<void>;
 }) {
   const joining = rsvps.joining.length;
-  const groups: [string, string, AdminRsvps["joining"]][] = [
-    ["Joining", "🎁", rsvps.joining],
-    ["Skipping for now", "💤", rsvps.skipping],
-    ["No answer yet", "⏳", rsvps.noAnswer],
+  const groups: [string, React.ReactNode, AdminRsvps["joining"]][] = [
+    ["Joining", <GiftIcon key="g" className="h-5 w-5 text-pine" />, rsvps.joining],
+    ["Skipping for now", <MoonIcon key="m" className="h-5 w-5 text-ink-soft" />, rsvps.skipping],
+    ["No answer yet", <ClockIcon key="c" className="h-5 w-5 text-ink-soft" />, rsvps.noAnswer],
   ];
 
   return (
@@ -609,9 +653,10 @@ function DraftPanel({
 
       <section className="mt-8 grid gap-4 sm:grid-cols-3">
         {groups.map(([title, icon, list]) => (
-          <div key={title} className="rounded-2xl bg-white/50 p-4">
-            <h3 className="font-bold">
-              <span aria-hidden="true">{icon}</span> {title}{" "}
+          <div key={title} className="rounded-2xl bg-well/50 p-4">
+            <h3 className="flex items-center gap-2 font-bold">
+              {icon}
+              {title}
               <span className="text-ink-soft">({list.length})</span>
             </h3>
             {list.length === 0 ? (
@@ -634,7 +679,7 @@ function DraftPanel({
         ))}
       </section>
 
-      <div className="mt-6 rounded-2xl border-2 border-dashed border-ink/20 p-5 text-center">
+      <div className="mt-6 rounded-2xl border-2 [border-style:var(--stitch)] border-ink/20 p-5 text-center">
         <p className="text-lg">
           <strong>{joining}</strong> {joining === 1 ? "person is" : "people are"} joining
           {round.drawDate ? <> · drawing day is {formatExchangeDate(round.drawDate)}</> : null}.
@@ -670,7 +715,7 @@ function DraftPanel({
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-white/50 px-4 py-3">
+    <div className="rounded-xl bg-well/50 px-4 py-3">
       <dt className="text-xs font-bold tracking-widest text-ink-soft uppercase">{label}</dt>
       <dd className="mt-0.5 text-lg font-bold">{value}</dd>
     </div>

@@ -6,11 +6,13 @@ import { api, errorMessage } from "@/lib/api";
 import { ConfirmButton } from "./ConfirmButton";
 import { CheckIcon, CopyIcon, PencilIcon, PlusIcon, RefreshIcon, TrashIcon } from "../Icons";
 import { Modal } from "./Modal";
+import { useToast } from "./Toast";
 import { PersonDetail } from "./PersonDetail";
 import { PersonForm, type PersonChanges } from "./PersonForm";
 
 export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
   const [people, setPeople] = useState<AdminPerson[] | null>(null);
+  const toast = useToast();
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   // The person whose page is open, if any.
@@ -51,6 +53,7 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
         }));
       }
       setPeople((list) => [...(list ?? []), person]);
+      toast(`${person.name} was added.`);
       return true;
     } catch (err) {
       report(err);
@@ -67,10 +70,12 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
   ): Promise<boolean> {
     setError("");
     try {
-      replace(
-        (await api<{ person: AdminPerson }>(`/admin/people/${id}`, { method: "PATCH", body }))
-          .person,
-      );
+      const { person } = await api<{ person: AdminPerson }>(`/admin/people/${id}`, {
+        method: "PATCH",
+        body,
+      });
+      replace(person);
+      toast(`${person.name}'s details were saved.`);
       return true;
     } catch (err) {
       report(err);
@@ -81,10 +86,11 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
   async function rotate(id: string) {
     setError("");
     try {
-      replace(
-        (await api<{ person: AdminPerson }>(`/admin/people/${id}/rotate-token`, { method: "POST" }))
-          .person,
-      );
+      const { person } = await api<{ person: AdminPerson }>(`/admin/people/${id}/rotate-token`, {
+        method: "POST",
+      });
+      replace(person);
+      toast(`${person.name} has a new link. Send it to them; the old one no longer works.`);
     } catch (err) {
       report(err);
     }
@@ -94,7 +100,9 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
     setError("");
     try {
       await api(`/admin/people/${id}`, { method: "DELETE" });
+      const gone = people?.find((p) => p.id === id);
       setPeople((list) => list?.filter((p) => p.id !== id) ?? null);
+      toast(`${gone?.name ?? "They"} ${gone ? "was" : "were"} deleted.`);
       return true;
     } catch (err) {
       report(err);
@@ -141,13 +149,12 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
       </div>
       <p className="mt-1 text-ink-soft">
         Each person has one permanent link. Send it to them privately; it works every month.
-        {people && (
-          <>
-            {" "}
-            {activeCount} active · {people.length} total.
-          </>
-        )}
       </p>
+      {people && (
+        <p className="mt-1 text-sm font-bold text-ink-soft">
+          {activeCount} active/{people.length} total
+        </p>
+      )}
 
       <Modal open={adding} title="Add someone" onClose={() => setAdding(false)}>
         <PersonForm
@@ -172,7 +179,7 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
           No one here yet. Tap Add to start your list.
         </p>
       ) : (
-        <ul className="mt-6 divide-y-2 divide-dashed divide-ink/10">
+        <ul className="mt-6 divide-y-2 *:[border-style:var(--stitch)] divide-ink/10">
           {people.map((p) => (
             <PersonRow
               key={p.id}

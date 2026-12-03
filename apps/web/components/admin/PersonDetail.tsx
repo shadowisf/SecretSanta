@@ -12,9 +12,12 @@ import { formatExchangeDate } from "../participant/AfterCard";
 import {
   ArrowLeftIcon,
   CheckIcon,
+  ClockIcon,
   CopyIcon,
   EyeIcon,
   EyeOffIcon,
+  GiftIcon,
+  MoonIcon,
   PencilIcon,
   RefreshIcon,
   TrashIcon,
@@ -28,7 +31,7 @@ const formatDay = (ms: number) =>
 
 const STATUS = {
   draft: { text: "Draft", className: "bg-mustard text-ink" },
-  drawn: { text: "Ongoing", className: "bg-pine text-cream" },
+  drawn: { text: "Ongoing", className: "bg-pine text-on-accent" },
   closed: { text: "Past", className: "bg-ink/10 text-ink-soft" },
 } as const;
 
@@ -192,7 +195,7 @@ export function PersonDetail({
           {detail.history.length === 0 ? (
             <p className="mt-2 text-ink-soft">They haven't been in a draw yet.</p>
           ) : (
-            <div className="mt-3 overflow-x-auto rounded-2xl bg-white/50">
+            <div className="mt-3 overflow-x-auto rounded-2xl bg-well/50">
               <table className="w-full text-left">
                 <thead className="text-xs tracking-widest text-ink-soft uppercase">
                   <tr>
@@ -202,7 +205,7 @@ export function PersonDetail({
                     <th className="px-4 py-3">Opened parcel</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y-2 divide-dashed divide-ink/10">
+                <tbody className="divide-y-2 *:[border-style:var(--stitch)] divide-ink/10">
                   {detail.history.map((h) => (
                     <tr key={h.round.id}>
                       <td className="px-4 py-3">
@@ -237,6 +240,13 @@ export function PersonDetail({
   );
 }
 
+const withIcon = (icon: React.ReactNode, text: string) => (
+  <span className="inline-flex items-center gap-2">
+    {icon}
+    {text}
+  </span>
+);
+
 function CurrentRound({
   detail,
   person,
@@ -257,10 +267,10 @@ function CurrentRound({
     status = !person.active
       ? "Inactive, so they can't join this round."
       : current.rsvp === "joining"
-        ? "🎁 Joining"
+        ? withIcon(<GiftIcon className="h-5 w-5 text-pine" />, "Joining")
         : current.rsvp === "skipping"
-          ? "💤 Skipping for now"
-          : "⏳ Hasn't answered yet";
+          ? withIcon(<MoonIcon className="h-5 w-5 text-ink-soft" />, "Skipping for now")
+          : withIcon(<ClockIcon className="h-5 w-5 text-ink-soft" />, "Hasn't answered yet");
   } else if (!current.inDraw) {
     status = "Not in this draw.";
   } else {
@@ -278,7 +288,7 @@ function CurrentRound({
   }
 
   return (
-    <div className="mt-3 rounded-2xl bg-white/50 px-4 py-4">
+    <div className="mt-3 rounded-2xl bg-well/50 px-4 py-4">
       <div className="flex flex-wrap items-center gap-2">
         <span
           className={`rounded-full px-2.5 py-0.5 text-xs font-bold tracking-widest uppercase ${STATUS[round.status].className}`}
@@ -315,7 +325,7 @@ function Match({ person, shown }: { person: RsvpPerson; shown: boolean }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-white/50 px-4 py-3">
+    <div className="rounded-xl bg-well/50 px-4 py-3">
       <dt className="text-xs font-bold tracking-widest text-ink-soft uppercase">{label}</dt>
       <dd className="mt-0.5 text-lg font-bold">{value}</dd>
     </div>

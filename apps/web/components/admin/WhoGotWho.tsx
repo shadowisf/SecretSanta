@@ -17,7 +17,7 @@ export function WhoGotWho({ assignments }: { assignments: AdminAssignment[] }) {
   const [shown, setShown] = useState(false);
 
   return (
-    <div className="relative overflow-hidden rounded-xl border-2 border-dashed border-ink/20">
+    <div className="relative overflow-hidden rounded-xl border-2 [border-style:var(--stitch)] border-ink/20">
       <table
         className={`w-full text-left transition duration-300 ${shown ? "" : "pointer-events-none blur-md select-none"}`}
         aria-hidden={!shown}
