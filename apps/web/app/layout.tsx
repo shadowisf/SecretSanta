@@ -14,6 +14,7 @@ import {
   Sniglet,
 } from "next/font/google";
 import { InitialLook } from "@/components/InitialLook";
+import { Snowfall } from "@/components/Snowfall";
 import { LOOK_BOOT_SCRIPT } from "@/lib/lookBoot";
 import { lookStyle } from "@/lib/lookVars";
 import { getCurrentLook } from "@/lib/serverLook";
@@ -94,6 +95,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {!look && <script dangerouslySetInnerHTML={{ __html: LOOK_BOOT_SCRIPT }} />}
       </head>
       <body>
+        <Snowfall />
         <InitialLook look={look}>{children}</InitialLook>
       </body>
     </html>

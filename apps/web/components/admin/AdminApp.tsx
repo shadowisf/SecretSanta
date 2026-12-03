@@ -14,7 +14,7 @@ import { ToastProvider } from "./Toast";
 import { Sep } from "../Sep";
 
 const TABS = [
-  { id: "rounds", label: "Rounds" },
+  { id: "rounds", label: "Round" },
   { id: "people", label: "People" },
   { id: "theme", label: "Theme" },
 ] as const;

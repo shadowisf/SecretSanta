@@ -6,6 +6,7 @@ import {
   BULLET_STYLES,
   CARD_STYLES,
   LOOK_TOUCHES,
+  NO_TOUCHES,
   DEFAULT_LOOK_ID,
   FALLBACK_LOOK,
   GIFT_OBJECTS,
@@ -24,6 +25,7 @@ import { Bullet } from "../Bullet";
 import { PaperCard, TapeLabel } from "../Craft";
 import { GiftTag } from "../GiftTag";
 import { ParcelArt } from "../ParcelArt";
+import { Snowfall } from "../Snowfall";
 import { ConfirmButton } from "./ConfirmButton";
 import { Picker } from "./Picker";
 import { Modal } from "./Modal";
@@ -346,7 +348,8 @@ function LookForm({
     blurb: draft.blurb ?? "",
     card: draft.card ?? "tag",
     bullet: draft.bullet ?? "button",
-    touches: draft.touches ?? ALL_TOUCHES,
+    // Themes saved before a touch existed don't have it yet: it counts as off.
+    touches: { ...NO_TOUCHES, ...(draft.touches ?? ALL_TOUCHES) },
     ideasTitle: draft.ideasTitle ?? "",
     ideasIntro: draft.ideasIntro ?? "",
     ideas: ideaList,
@@ -564,9 +567,10 @@ function LookForm({
           <p className="label">Preview</p>
           <LookContext.Provider value={preview}>
             <div
-              className="rounded-2xl bg-kraft p-4 text-ink"
+              className="relative overflow-hidden rounded-2xl bg-kraft p-4 text-ink"
               style={validColors ? lookStyle(preview) : {}}
             >
+              <Snowfall contained />
               <div className="mx-auto grid w-40 grid-cols-2 gap-1">
                 {[0, 1, 2, 3].map((v) => (
                   <div

@@ -243,7 +243,7 @@ function RoundList({
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-hand text-4xl font-bold">Rounds</h2>
+        <h2 className="font-hand text-4xl font-bold">Round</h2>
         <button type="button" className="btn-primary" disabled={!!open} onClick={onNew}>
           <PlusIcon />
           New

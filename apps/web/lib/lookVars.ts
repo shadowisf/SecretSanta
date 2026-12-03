@@ -93,6 +93,7 @@ export function lookVariables(look: Look): Record<string, string> {
     "--tape": look.touches.tape ? "block" : "none",
     "--stitch": look.touches.dashed ? "dashed" : "solid",
     "--card-stitch": look.touches.seam ? "dashed" : "none",
+    "--snow": look.touches.snow ? "block" : "none",
     "color-scheme": dark ? "dark" : "light",
   };
 }
