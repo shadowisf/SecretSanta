@@ -317,4 +317,75 @@ const CARDS: Record<CardStyle, (p: CardProps) => React.ReactNode> = {
       <Name name={name} />
     </div>
   ),
+
+  /** A parchment scroll between two wooden rollers. */
+  scroll: ({ name, accent }) => {
+    const roller =
+      "linear-gradient(to bottom, color-mix(in srgb, var(--color-kraft-dark) 55%, #fff), var(--color-kraft-dark) 55%, color-mix(in srgb, var(--color-kraft-dark) 60%, #000))";
+    return (
+      <div className={`relative ${DROP}`}>
+        <span
+          className="relative z-10 block h-[7cqw] rounded-full"
+          style={{ background: roller }}
+        />
+        <div
+          className="mx-[4cqw] -my-[2cqw] px-[7cqw] pt-[11cqw] pb-[11cqw] text-center"
+          style={{
+            background:
+              "linear-gradient(to bottom, rgb(0 0 0 / .08), transparent 12%, transparent 88%, rgb(0 0 0 / .08)), color-mix(in srgb, var(--color-cream) 82%, #c9a66b)",
+          }}
+        >
+          <Label />
+          <Name name={name} />
+          <Squiggle color={accent} />
+        </div>
+        <span
+          className="relative z-10 block h-[7cqw] rounded-full"
+          style={{ background: roller }}
+        />
+      </div>
+    );
+  },
+
+  /** An instant photo: a white frame, the name on the "photo", a handwritten caption. */
+  polaroid: ({ name }) => (
+    <div className={`bg-cream p-[4.5cqw] pb-[4cqw] ${SHADOW}`}>
+      <div
+        className="grid aspect-[4/3] place-content-center px-[5cqw] text-center"
+        style={{
+          background:
+            "radial-gradient(circle at 30% 20%, rgb(255 255 255 / .25), transparent 45%), linear-gradient(135deg, var(--color-pine), color-mix(in srgb, var(--color-pine) 55%, var(--color-berry)))",
+        }}
+      >
+        <Label className="text-on-accent/80" />
+        <Name name={name} className="text-on-accent" />
+      </div>
+      <p className="font-hand mt-[3cqw] text-center text-[7cqw] leading-none font-bold text-ink-soft">
+        my giftee ♥
+      </p>
+    </div>
+  ),
+
+  /** A shop receipt with a torn, zigzag bottom edge. */
+  receipt: ({ name }) => (
+    <div className={DROP}>
+      <div
+        className="bg-cream px-[8cqw] pt-[8cqw] pb-[12cqw] text-center font-mono text-ink"
+        style={{
+          mask: "linear-gradient(#000, #000) 0 0/100% calc(100% - 3cqw) no-repeat, conic-gradient(from -45deg at 50% 100%, #000 90deg, transparent 0) 0 100%/6cqw 3cqw repeat-x",
+        }}
+      >
+        <p className="text-[4.5cqw] font-bold tracking-[0.2em] uppercase">Secret Santa Co.</p>
+        <p className="mt-[1cqw] text-[3.5cqw] text-ink-soft">Order no. 0025</p>
+        <p className="my-[3cqw] border-t-[0.5cqw] border-dashed border-ink/40" />
+        <div className="flex justify-between text-[4cqw]">
+          <span>1 × GIFTEE</span>
+          <span>PAID</span>
+        </div>
+        <Name name={name} className="mt-[3cqw] text-berry" />
+        <p className="my-[3cqw] border-t-[0.5cqw] border-dashed border-ink/40" />
+        <p className="text-[3.8cqw] tracking-[0.15em] uppercase">Thank you, Santa!</p>
+      </div>
+    </div>
+  ),
 };

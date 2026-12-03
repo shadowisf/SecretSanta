@@ -91,6 +91,42 @@ export function Bullet({
           />
         </svg>
       );
+    case "bell":
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <path
+            d="M12 3.5c-3.6 0-6 2.8-6 6.3v4.5L4 17.5h16l-2-3.2V9.8c0-3.5-2.4-6.3-6-6.3z"
+            style={fill}
+          />
+          <circle cx="12" cy="19.6" r="2" style={fill} />
+          <path
+            d="M9 7.5c.6-1 1.6-1.5 2.6-1.6"
+            fill="none"
+            stroke="rgb(255 255 255 / .5)"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+    case "tree":
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <path d="M12 2.5 6.5 9.5h3L5 15.5h4L4.5 20.5h15L15 15.5h4l-4.5-6h3z" style={fill} />
+          <rect x="10.5" y="20" width="3" height="2.5" rx=".5" fill="rgb(0 0 0 / .35)" />
+        </svg>
+      );
+    case "holly":
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <path
+            d="M11 13C8 13 5 11 3 7c2 .2 3-.6 3.6-1.8.6 1.2 1.6 1.9 3 1.6-.4 1.4.2 2.6 1.4 3.2zM13 13c3 0 6-2 8-6-2 .2-3-.6-3.6-1.8-.6 1.2-1.6 1.9-3 1.6.4 1.4-.2 2.6-1.4 3.2z"
+            style={{ fill: "var(--color-pine)" }}
+          />
+          <circle cx="10" cy="16" r="2.6" style={fill} />
+          <circle cx="14.2" cy="16.4" r="2.6" style={fill} />
+          <circle cx="12" cy="13" r="2.6" style={fill} />
+        </svg>
+      );
     default:
       return (
         <svg viewBox="0 0 24 24" className={className} aria-hidden="true">

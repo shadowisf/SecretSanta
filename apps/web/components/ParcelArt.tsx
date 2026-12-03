@@ -38,6 +38,18 @@ const wide = (c: string) => `repeating-linear-gradient(-45deg, ${c} 0 9px, trans
 const checks = (c: string) =>
   `conic-gradient(${c} 25%, transparent 0 50%, ${c} 0 75%, transparent 0) 0 0/16px 16px`;
 const bands = (c: string) => `repeating-linear-gradient(0deg, ${c} 0 4px, transparent 4px 12px)`;
+/** Diamond knit, like a holiday sweater. */
+const argyle = (c: string) =>
+  `repeating-linear-gradient(45deg, ${c} 0 2px, transparent 2px 13px), repeating-linear-gradient(-45deg, ${c} 0 2px, transparent 2px 13px)`;
+/** Fine woven sacking. */
+const burlap = (c: string) =>
+  `repeating-linear-gradient(0deg, ${c} 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, ${c} 0 1px, transparent 1px 5px)`;
+/** Long planks with a faint grain. */
+const planks = (c: string) =>
+  `repeating-linear-gradient(0deg, ${c} 0 2px, transparent 2px 24px), repeating-linear-gradient(0deg, transparent 0 9px, rgb(0 0 0 / .07) 9px 10px, transparent 10px 16px, rgb(255 255 255 / .08) 16px 17px, transparent 17px 24px)`;
+/** Scattered stars of two sizes. */
+const stars = (c: string) =>
+  `radial-gradient(${c} 12%, transparent 14%) 0 0/22px 22px, radial-gradient(${c} 7%, transparent 9%) 11px 7px/22px 22px, radial-gradient(${c} 5%, transparent 7%) 5px 15px/22px 22px`;
 type Pattern = (color: string) => string;
 
 const token = (name: string) => `var(--color-${name})`;
@@ -67,6 +79,10 @@ const PATTERNS: Record<Exclude<PatternSet, "craft">, readonly Pattern[]> = {
   candy: [wide, stripes, wide, stripes, dots, wide, stripes, wide, dots],
   aurora: [bands, dots, bands, snow, bands, stripes, bands, snow, bands],
   elegant: [stripes, checks, dots, stripes, checks, plaid, stripes, dots, checks],
+  argyle: [argyle, stripes, argyle, dots, argyle, plaid, argyle, wide, argyle],
+  burlap: [burlap, burlap, stripes, burlap, burlap, plaid, burlap, dots, burlap],
+  wood: [planks, planks, plaid, planks, planks, checks, planks, planks, plaid],
+  stars: [stars, wide, stars, dots, stars, stripes, stars, snow, stars],
 };
 
 function papersFor(patterns: PatternSet): readonly Paper[] {
@@ -216,10 +232,83 @@ const SHAPES: Record<Shape, ObjectShape> = {
     knot: [50, 30],
     bands: 2,
   },
+  sack: {
+    // Santa's sack: plump and round at the bottom, gathered at the neck under a drawstring.
+    body: { style: { borderRadius: "16% 16% 46% 46% / 10% 10% 40% 40%" } },
+    lid: {
+      // the gathered top, flaring out above the cord
+      className: "inset-x-[14%] top-[22%] h-[19%]",
+      style: {
+        clipPath: "polygon(0 0, 100% 0, 84% 100%, 16% 100%)",
+        borderRadius: "40% 40% 0 0 / 30% 30% 0 0",
+      },
+    },
+    ribbons: ["M22 41 L78 41", ...bow(50, 41)],
+    knot: [50, 41],
+    bands: 1,
+  },
+  crate: {
+    // A wooden crate: planked sides and a planked lid, roped like a parcel.
+    body: { className: "rounded-[3px]" },
+    lid: { className: "inset-x-[6%] top-[27%] h-[14%] rounded-[3px]" },
+    ribbons: ["M50 27 L50 95", "M9 66 L91 66", ...bow(50, 27)],
+    knot: [50, 27],
+    bands: 2,
+  },
+  stocking: {
+    // A Christmas stocking hanging by its loop; the fluffy cuff is what comes off.
+    body: {
+      style: {
+        clipPath: "polygon(14% 0, 70% 0, 70% 56%, 100% 70%, 100% 90%, 88% 100%, 34% 100%, 14% 84%)",
+        borderRadius: 0,
+      },
+    },
+    lid: {
+      className: "left-[17%] right-[30%] top-[27%] h-[14%] rounded-[45%]",
+      style: { background: "var(--color-cream)" },
+    },
+    ribbons: ["M25 28 C 18 16, 32 12, 31 26", ...bow(46, 34)],
+    knot: [46, 34],
+    bands: 0,
+    // the stocking's open top, between its left edge and the leg's right side
+    mouth: "left-[23%] right-[36%]",
+  },
 };
 
 /** Small extra touches drawn on top of an object's body (windows, glass, trim…). */
 function BodyDetails({ object, snowy }: { object: Shape; snowy: boolean }) {
+  if (object === "crate") {
+    // corner battens and nails
+    return (
+      <>
+        <span className="absolute inset-y-0 left-0 w-[9%] bg-black/15" />
+        <span className="absolute inset-y-0 right-0 w-[9%] bg-black/15" />
+        {[
+          "top-[14%] left-[3%]",
+          "top-[14%] right-[3%]",
+          "bottom-[8%] left-[3%]",
+          "bottom-[8%] right-[3%]",
+        ].map((pos) => (
+          <span key={pos} className={`absolute ${pos} h-[5%] w-[3%] rounded-full bg-black/35`} />
+        ))}
+      </>
+    );
+  }
+  if (object === "stocking") {
+    // a contrasting heel and toe
+    return (
+      <>
+        <span className="absolute right-0 bottom-0 h-[30%] w-[30%] rounded-tl-[60%] bg-[var(--color-cream)]/85" />
+        <span className="absolute bottom-0 left-[14%] h-[18%] w-[22%] rounded-tr-[70%] bg-[var(--color-cream)]/85" />
+      </>
+    );
+  }
+  if (object === "sack") {
+    // a sewn-on patch
+    return (
+      <span className="absolute right-[18%] bottom-[22%] h-[18%] w-[20%] rotate-6 rounded-sm border-2 border-dashed border-white/50 bg-black/15" />
+    );
+  }
   if (object === "house") {
     return (
       <>
@@ -278,6 +367,15 @@ function BodyDetails({ object, snowy }: { object: Shape; snowy: boolean }) {
 
 /** Touches on the lid: snow on the winter tin, icing on the roof, a ring on the lantern. */
 function LidDetails({ object, snowy }: { object: Shape; snowy: boolean }) {
+  if (object === "crate") {
+    return <span className="absolute inset-x-0 top-1/2 h-[2px] bg-black/20" />;
+  }
+  if (object === "stocking") {
+    // fluffy, bumpy edge on the cuff
+    return (
+      <span className="absolute inset-0 rounded-[inherit] shadow-[inset_0_-3px_0_rgb(0_0_0/0.08)] [background:radial-gradient(circle,rgb(255_255_255/0.9)_30%,transparent_32%)_0_0/9px_9px]" />
+    );
+  }
   if (object === "tin" && snowy) {
     // a snow cap with drips
     return (
@@ -343,8 +441,9 @@ export function ParcelArt({ variant, opening = false, opened = false, mouthRef }
         ref={mouthRef}
         // At the front lip: the bottom of the dark opening, not the top edge of the body. The card
         // shows against the dark inside as it rises and only the front wall hides it, so it comes
-        // out of the box rather than from behind it. (Body: 36%–95%, opening: its top 10%.)
-        className={`pointer-events-none absolute top-[41.9%] h-0 ${shape.mouth ?? "inset-x-[14%]"}`}
+        // out of the box rather than from behind it. (Body: 36%–95%, opening: its top 8%; every lid
+        // reaches down to 41%, so the opening is hidden until the lid comes off.)
+        className={`pointer-events-none absolute top-[40.72%] h-0 ${shape.mouth ?? "inset-x-[14%]"}`}
       />
 
       {/* the body: stays whole when opened */}
@@ -354,7 +453,7 @@ export function ParcelArt({ variant, opening = false, opened = false, mouthRef }
       >
         <BodyDetails object={object} snowy={snowy} />
         {/* the opening: the paper in shadow (so it suits any theme). Always there, hidden under the lid until it lifts off. */}
-        <div className="absolute inset-x-0 top-0 h-[10%] bg-gradient-to-b from-black/60 to-black/30" />
+        <div className="absolute inset-x-0 top-0 h-[8%] bg-gradient-to-b from-black/60 to-black/30" />
       </div>
 
       {/* the lid (or roof, cap, ruffle…): lifts straight up and fades away, in one smooth ease */}
