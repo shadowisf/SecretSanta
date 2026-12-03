@@ -754,6 +754,21 @@ describe("a full round", () => {
     expect(withLook.look).toBe("winter");
   });
 
+  it("serves the current theme to anyone (the open round's, else Default)", async () => {
+    const current = async () => (await json<{ look: Look }>(call("/santa/look"))).look;
+    expect(await current()).toMatchObject({ id: "default" }); // between rounds
+    const cookie = await login();
+    const round = await createRound(cookie);
+    await json(
+      call(`/santa/admin/rounds/${round.id}`, {
+        method: "PATCH",
+        body: { look: "golden" },
+        cookie,
+      }),
+    );
+    expect(await current()).toMatchObject({ id: "golden", name: "Golden Glow" });
+  });
+
   it("lets the organizer add, edit and delete themes", async () => {
     const cookie = await login();
     const list = async () =>
