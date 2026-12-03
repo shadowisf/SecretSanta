@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { roundName, type MeResponse, type RsvpStatus } from "@santa/shared";
 import { errorMessage } from "@/lib/api";
+import { useWording } from "@/lib/wording";
 import { PaperCard, TapeLabel } from "../Craft";
 import { GiftIcon, MoonIcon, SparklesIcon } from "../Icons";
 import { ParcelArt } from "../ParcelArt";
@@ -16,6 +17,7 @@ import { useParticipantClient } from "./client";
 export function ComingSoon({ me, token }: { me: MeResponse; token: string }) {
   const round = me.round!;
   const client = useParticipantClient();
+  const words = useWording();
   const [rsvp, setRsvp] = useState<RsvpStatus | null>(me.rsvp);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -120,7 +122,7 @@ export function ComingSoon({ me, token }: { me: MeResponse; token: string }) {
             </h2>
             <p className="mt-2 text-lg">
               Come back to this same link {drawDay ? <>on {drawDay}</> : "after the draw"} to pick
-              your parcel.
+              your {words.noun}.
             </p>
             <button
               type="button"

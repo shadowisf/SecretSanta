@@ -3,6 +3,7 @@
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { useCurrentLook } from "@/lib/look";
+import { useWording } from "@/lib/wording";
 import { ParcelArt } from "../ParcelArt";
 
 export type PickPhase = "table" | "lifting" | "unwrapping";
@@ -27,6 +28,7 @@ const DROP_SETTLE = 0.9;
 /** The crafting table of parcels. The chosen one lifts to the center, grows, then unwraps. */
 export function ParcelTable({ count, phase, chosen, onPick, mouthRef }: Props) {
   const handmade = useCurrentLook()?.handmade ?? false;
+  const words = useWording();
   const reduce = useReducedMotion();
   // Parcels can't be picked (or wiggle) until the last one has landed.
   const [settled, setSettled] = useState(false);
@@ -42,7 +44,7 @@ export function ParcelTable({ count, phase, chosen, onPick, mouthRef }: Props) {
       <div className="relative min-h-[23rem] sm:min-h-[26rem]">
         <ul
           className="grid grid-cols-3 gap-x-3 gap-y-5 px-1 sm:gap-x-6"
-          aria-label="Parcels on the table"
+          aria-label={`${words.plural[0]!.toUpperCase()}${words.plural.slice(1)} on the table`}
         >
           {Array.from({ length: count }, (_, i) => {
             // Parcels sit at casual angles in looks with handmade touches, straight otherwise.
@@ -56,7 +58,7 @@ export function ParcelTable({ count, phase, chosen, onPick, mouthRef }: Props) {
                       layoutId={`parcel-${i}`}
                       onClick={() => onPick(i)}
                       disabled={!settled}
-                      aria-label={`Pick parcel ${i + 1} of ${count}`}
+                      aria-label={`Pick ${words.noun} ${i + 1} of ${count}`}
                       className="absolute inset-0 rounded-2xl"
                       initial={reduce ? { opacity: 0 } : { y: -140, opacity: 0, rotate: tilt * 3 }}
                       animate={{ y: 0, opacity: 1, rotate: tilt }}

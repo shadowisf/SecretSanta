@@ -47,7 +47,9 @@ export function RoundDetails({
       {items.map(([label, value]) => (
         <div key={label}>
           <dt className="label">{label}</dt>
-          <dd className="font-hand text-3xl leading-tight font-bold text-pine">{value}</dd>
+          <dd className="font-hand text-3xl leading-tight font-bold text-balance text-pine">
+            {value}
+          </dd>
         </div>
       ))}
     </dl>

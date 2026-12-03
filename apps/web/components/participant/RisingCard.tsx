@@ -8,11 +8,11 @@ import { GiftTag } from "../GiftTag";
 import { RISE_START } from "../ParcelArt";
 
 /**
- * How fast the card rises out of the box, in card widths per second. Tied to the width (the same
- * for every card style), not the height, so short cards like the ticket rise as briskly as tall
- * ones.
+ * How fast the card rises out of the box, in gift widths per second. Tied to the gift's width (the
+ * same for every theme), not the card's height or width, so short cards like the ticket and the
+ * smaller card from the gift bag rise at the same pace as the rest.
  */
-const RISE_SPEED = 2.4;
+const RISE_SPEED = 1.73;
 /** How much of the card is still inside the box when the rise ends and the zoom takes over. */
 const TUCKED = 0.35;
 
@@ -99,7 +99,9 @@ export function RisingCard({
     // the rise's speed (its curve's opening slope is set for that) and ends with a bouncy overshoot.
     // The zoom keeps the rise's pace: its length is set so it covers its distance at about that
     // speed (with room to ease to a stop at the end), and its curve starts at exactly it.
-    const riseSpeed = RISE_SPEED * mouth.width;
+    // The rim marker sits inside the gift's drawing, which is as wide as the gift.
+    const giftWidth = mouthRef.current?.parentElement?.getBoundingClientRect().width ?? mouth.width;
+    const riseSpeed = RISE_SPEED * giftWidth;
     const RISE = Math.abs(dyHidden - dyOut) / riseSpeed;
     const zoomDistance = Math.max(1, Math.abs(dyOut));
     const ZOOM = Math.min(0.7, Math.max(0.35, (1.25 * zoomDistance) / riseSpeed));

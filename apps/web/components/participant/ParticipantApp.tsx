@@ -6,6 +6,7 @@ import { roundName, type Look, type MeResponse, type Receiver } from "@santa/sha
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { prepareCelebration } from "@/lib/confetti";
 import { LookContext, useLook, useLookPolling } from "@/lib/look";
+import { useWording } from "@/lib/wording";
 import { PaperCard, TapeLabel } from "../Craft";
 import { GiftTag } from "../GiftTag";
 import { RefreshIcon } from "../Icons";
@@ -105,7 +106,7 @@ function ParticipantScreen({ me, token }: { me: MeResponse; token: string }) {
     return (
       <Notice
         title={`Hi ${me.person.name}!`}
-        body="The next Secret Santa round is coming soon. When the organizer draws names, your parcel will be waiting right here — same link."
+        body="The next Secret Santa round is coming soon. When the organizer draws names, your gift will be waiting right here — same link."
         sleeping
       />
     );
@@ -132,6 +133,7 @@ function Round({ me, token }: { me: MeResponse; token: string }) {
   const [error, setError] = useState<string | null>(null);
   const parcelCount = Math.min(Math.max(me.participantCount, 3), 9);
   const client = useParticipantClient();
+  const words = useWording();
   // For the reveal (see RisingCard): the open box's rim, the card's final spot, and the table.
   const mouthRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLDivElement>(null);
@@ -226,11 +228,9 @@ function Round({ me, token }: { me: MeResponse; token: string }) {
           <section key="table" ref={tableRef} aria-labelledby="pick-heading">
             <div className="mb-6 text-center">
               <h2 id="pick-heading" className="font-hand text-4xl font-bold">
-                {phase === "table" ? "Which parcel is yours?" : "Unwrapping…"}
+                {phase === "table" ? words.question : words.opening}
               </h2>
-              <p className="text-ink-soft">
-                {phase === "table" ? "One holds your giftee's name." : "Careful with the ribbon!"}
-              </p>
+              <p className="text-ink-soft">{phase === "table" ? words.hint : words.openingHint}</p>
             </div>
             <ParcelTable
               count={parcelCount}
@@ -288,7 +288,7 @@ function Loading() {
       >
         <ParcelArt variant={0} />
       </motion.div>
-      <p className="font-hand mt-4 text-3xl">Finding your parcel…</p>
+      <p className="font-hand mt-4 text-3xl">Finding your gift…</p>
     </div>
   );
 }

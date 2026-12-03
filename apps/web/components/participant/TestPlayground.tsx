@@ -104,20 +104,21 @@ export function TestPlayground() {
   // picked in Preview states isn't overridden.
   const [looks, setLooks] = useState<Look[]>([]);
   const lastSeenLook = useRef<string | null>(null);
+  // Nothing is shown until the first check has answered: rendering straight away would paint the
+  // Default look for a moment and then switch (a flicker on every refresh). Until then the page
+  // keeps the look the browser remembered (see lib/lookBoot.ts).
+  const [lookReady, setLookReady] = useState(false);
   const checkLook = useCallback(() => {
-    api<{ looks: Look[] }>("/admin/looks")
-      .then(({ looks }) =>
-        setLooks((old) => (JSON.stringify(old) === JSON.stringify(looks) ? old : looks)),
-      )
-      .catch(() => {});
-    api<{ rounds: AdminRound[] }>("/admin/rounds")
-      .then(({ rounds }) => {
-        const look = rounds.find((r) => r.status !== "closed")?.look;
-        if (!look || look === lastSeenLook.current) return;
-        lastSeenLook.current = look;
-        setSettings((s) => ({ ...s, look }));
-      })
-      .catch(() => {});
+    const looksLoaded = api<{ looks: Look[] }>("/admin/looks").then(({ looks }) =>
+      setLooks((old) => (JSON.stringify(old) === JSON.stringify(looks) ? old : looks)),
+    );
+    const roundLoaded = api<{ rounds: AdminRound[] }>("/admin/rounds").then(({ rounds }) => {
+      const look = rounds.find((r) => r.status !== "closed")?.look;
+      if (!look || look === lastSeenLook.current) return;
+      lastSeenLook.current = look;
+      setSettings((s) => ({ ...s, look }));
+    });
+    void Promise.allSettled([looksLoaded, roundLoaded]).then(() => setLookReady(true));
   }, []);
   useEffect(() => checkLook(), [checkLook]);
   useLookPolling(checkLook);
@@ -145,7 +146,7 @@ export function TestPlayground() {
     <>
       <main className="mx-auto w-full max-w-[52rem] px-4 pt-8 pb-32 sm:pt-12">
         <ParticipantClientProvider value={client}>
-          {settings.scenario === "broken-link" ? (
+          {!lookReady ? null : settings.scenario === "broken-link" ? (
             <Notice
               title="Hmm, that link doesn't look right"
               body="We couldn't find that Secret Santa link. Double-check the link you were sent, or ask the organizer for a new one."
