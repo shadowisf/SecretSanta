@@ -27,6 +27,7 @@ export const createRoundSchema = z
     budget: z.string().trim().max(80).default(""),
     drawDate: z.iso.date("Drawing day must be a date (YYYY-MM-DD)"),
     exchangeDate: z.iso.date("Exchange date must be a date (YYYY-MM-DD)"),
+    look: z.string().min(1).max(60).default("default"),
   })
   // ISO dates compare correctly as strings.
   .refine((r) => r.drawDate <= r.exchangeDate, {
@@ -46,12 +47,16 @@ export const updateRoundSchema = z
     budget: z.string().trim().max(80),
     drawDate: z.iso.date("Drawing day must be a date (YYYY-MM-DD)"),
     exchangeDate: z.iso.date("Exchange date must be a date (YYYY-MM-DD)"),
+    look: z.string().min(1).max(60),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 
 /** A participant's answer to a coming-soon round. */
 export const rsvpSchema = z.object({ joining: z.boolean() });
+
+/** Marks (or unmarks) one person for a redraw in a round. */
+export const redrawMarkSchema = z.object({ marked: z.boolean() });
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type CreatePersonInput = z.infer<typeof createPersonSchema>;

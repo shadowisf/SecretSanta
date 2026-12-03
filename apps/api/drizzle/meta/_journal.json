@@ -22,6 +22,34 @@
       "when": 1796253692819,
       "tag": "0002_drop_hints",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796258271724,
+      "tag": "0003_redraw_marked",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796260028947,
+      "tag": "0004_round_look",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796260183439,
+      "tag": "0005_looks",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796260665751,
+      "tag": "0006_look_style",
+      "breakpoints": true
     }
   ]
 }

@@ -4,10 +4,13 @@ import { Hono } from "hono";
 import {
   createPersonSchema,
   createRoundSchema,
+  DEFAULT_LOOK_ID,
+  lookInputSchema,
   loginSchema,
   PERSON_COLORS,
   redrawSchema,
   updatePersonSchema,
+  redrawMarkSchema,
   updateRoundSchema,
   type AdminAssignment,
   type AdminPerson,
@@ -16,11 +19,12 @@ import {
   type DrawResponse,
   type SessionResponse,
 } from "@santa/shared";
-import { assignments, people, rounds, rsvps } from "../db/schema";
+import { assignments, looks, people, rounds, rsvps } from "../db/schema";
 import type { AppEnv } from "../env";
 import { newId, randomToken, timingSafeEqualStrings } from "../lib/crypto";
 import { fail, parseJson } from "../lib/http";
 import { clearFailedLogins, isLoginBlocked, recordFailedLogin } from "../lib/rateLimit";
+import { listLooks, lookExists, toLook } from "../lib/looks";
 import { getAdminRound, getOpenRound, getRoundOr404, listRounds, performDraw } from "../lib/rounds";
 import { devAutoLogin, endSession, requireAdmin, startSession } from "../lib/session";
 
@@ -202,6 +206,44 @@ adminRoutes.delete("/people/:id", async (c) => {
   return c.json({ ok: true });
 });
 
+// Looks (themes)
+
+adminRoutes.get("/looks", async (c) => c.json({ looks: await listLooks(c.var.db) }));
+
+adminRoutes.post("/looks", async (c) => {
+  const db = c.var.db;
+  const input = await parseJson(c, lookInputSchema);
+  const id = newId();
+  await db.insert(looks).values({ id, ...input, createdAt: Date.now() });
+  return c.json(
+    { look: toLook((await db.select().from(looks).where(eq(looks.id, id)).get())!) },
+    201,
+  );
+});
+
+adminRoutes.patch("/looks/:id", async (c) => {
+  const db = c.var.db;
+  const input = await parseJson(c, lookInputSchema);
+  const id = c.req.param("id");
+  if (!(await lookExists(db, id))) fail(404, "Theme not found");
+  await db.update(looks).set(input).where(eq(looks.id, id));
+  return c.json({ look: toLook((await db.select().from(looks).where(eq(looks.id, id)).get())!) });
+});
+
+adminRoutes.delete("/looks/:id", async (c) => {
+  const db = c.var.db;
+  const id = c.req.param("id");
+  if (id === DEFAULT_LOOK_ID)
+    fail(409, "The Default theme can't be deleted (you can still edit it).");
+  if (!(await lookExists(db, id))) fail(404, "Theme not found");
+  // Rounds using it go back to Default.
+  await db.batch([
+    db.update(rounds).set({ look: DEFAULT_LOOK_ID }).where(eq(rounds.look, id)),
+    db.delete(looks).where(eq(looks.id, id)),
+  ]);
+  return c.json({ ok: true });
+});
+
 // Rounds
 
 adminRoutes.get("/rounds", async (c) => c.json({ rounds: await listRounds(c.var.db) }));
@@ -209,6 +251,7 @@ adminRoutes.get("/rounds", async (c) => c.json({ rounds: await listRounds(c.var.
 adminRoutes.post("/rounds", async (c) => {
   const db = c.var.db;
   const input = await parseJson(c, createRoundSchema);
+  if (!(await lookExists(db, input.look))) fail(400, "That theme doesn't exist.");
   if (await getOpenRound(db)) fail(409, "Close the current round before starting a new one.");
   const id = newId();
   await db.insert(rounds).values({ id, ...input, status: "draft", createdAt: Date.now() });
@@ -218,6 +261,7 @@ adminRoutes.post("/rounds", async (c) => {
 adminRoutes.patch("/rounds/:id", async (c) => {
   const db = c.var.db;
   const changes = await parseJson(c, updateRoundSchema);
+  if (changes.look && !(await lookExists(db, changes.look))) fail(400, "That theme doesn't exist.");
   const round = await getRoundOr404(db, c.req.param("id"));
   if (round.status === "closed") fail(409, "Past rounds can't be edited.");
   const drawDate = changes.drawDate ?? round.drawDate;
@@ -299,6 +343,7 @@ adminRoutes.get("/rounds/:id/assignments", async (c) => {
       receiverName: receiver.name,
       receiverColor: receiver.color,
       pickedAt: assignments.pickedAt,
+      redrawMarked: assignments.redrawMarked,
     })
     .from(assignments)
     .innerJoin(giver, eq(assignments.giverId, giver.id))
@@ -310,6 +355,30 @@ adminRoutes.get("/rounds/:id/assignments", async (c) => {
     giver: { id: r.giverId, name: r.giverName, color: r.giverColor },
     receiver: { id: r.receiverId, name: r.receiverName, color: r.receiverColor },
     pickedAt: r.pickedAt,
+    redrawMarked: r.redrawMarked,
   }));
   return c.json({ assignments: list });
+});
+
+/**
+ * Marks (or unmarks) one person for a redraw in a drawn round: their link then shows the parcel
+ * table again, and their next pick swaps them with someone who hasn't picked yet.
+ */
+adminRoutes.patch("/rounds/:id/assignments/:personId", async (c) => {
+  const db = c.var.db;
+  const { marked } = await parseJson(c, redrawMarkSchema);
+  const round = await getRoundOr404(db, c.req.param("id"));
+  if (round.status !== "drawn") fail(409, "Redraws only work while the round is ongoing.");
+  const all = await db.select().from(assignments).where(eq(assignments.roundId, round.id));
+  const mine = all.find((a) => a.giverId === c.req.param("personId"));
+  if (!mine) fail(404, "That person isn't in this round's draw.");
+  if (marked) {
+    if (!mine.pickedAt)
+      fail(409, "They haven't opened their parcel yet, so there's nothing to redraw.");
+    if (!all.some((a) => a.id !== mine.id && a.pickedAt === null)) {
+      fail(409, "Everyone else has opened their parcel, so there's nobody to swap with.");
+    }
+  }
+  await db.update(assignments).set({ redrawMarked: marked }).where(eq(assignments.id, mine.id));
+  return c.json({ redrawMarked: marked });
 });

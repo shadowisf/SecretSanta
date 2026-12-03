@@ -1,0 +1,1 @@
+ALTER TABLE `assignments` ADD `redraw_marked` integer DEFAULT false NOT NULL;

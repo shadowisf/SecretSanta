@@ -1,7 +1,8 @@
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, count, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import {
   rsvpSchema,
+  secureRandomInt,
   TOKEN_PATTERN,
   type MeResponse,
   type PickResponse,
@@ -12,6 +13,7 @@ import {
 import { assignments, people, rsvps } from "../db/schema";
 import type { AppEnv, Db } from "../env";
 import { fail, parseJson } from "../lib/http";
+import { lookOrDefault } from "../lib/looks";
 import { getDrawnRound, getOpenRound } from "../lib/rounds";
 
 export const publicRoutes = new Hono<AppEnv>();
@@ -41,6 +43,52 @@ function myAssignment(db: Db, roundId: string, personId: string) {
     .from(assignments)
     .where(and(eq(assignments.roundId, roundId), eq(assignments.giverId, personId)))
     .get();
+}
+
+type AssignmentRow = typeof assignments.$inferSelect;
+
+/**
+ * A redraw for someone the organizer marked: swap matches with a random person who hasn't opened
+ * their parcel (so nobody who has seen their giftee is affected), clear the mark, and return the new
+ * giftee. If nobody is left to swap with, they keep their giftee (the mark is still cleared).
+ */
+async function redrawSwap(db: Db, roundId: string, mine: AssignmentRow): Promise<string> {
+  const all = await db.select().from(assignments).where(eq(assignments.roundId, roundId));
+  const receiverOf = new Map(all.map((a) => [a.giverId, a.receiverId]));
+  // Swapping with `other`: I give to their giftee, they give to mine. Nobody may get themselves.
+  const candidates = all.filter(
+    (other) =>
+      other.id !== mine.id &&
+      other.pickedAt === null &&
+      other.receiverId !== mine.giverId &&
+      mine.receiverId !== other.giverId,
+  );
+  if (candidates.length === 0) {
+    await db
+      .update(assignments)
+      .set({ redrawMarked: false, pickedAt: Date.now() })
+      .where(eq(assignments.id, mine.id));
+    return mine.receiverId;
+  }
+  // Prefer swaps that don't leave two people simply giving to each other.
+  const noPairs = candidates.filter(
+    (other) =>
+      receiverOf.get(other.receiverId) !== mine.giverId &&
+      receiverOf.get(mine.receiverId) !== other.giverId,
+  );
+  const pool = noPairs.length > 0 ? noPairs : candidates;
+  const other = pool[secureRandomInt(pool.length)]!;
+
+  // Delete and re-insert both rows: swapping in place would briefly give one person two Santas,
+  // which the (round, receiver) unique index rejects.
+  await db.batch([
+    db.delete(assignments).where(inArray(assignments.id, [mine.id, other.id])),
+    db.insert(assignments).values([
+      { ...mine, receiverId: other.receiverId, pickedAt: Date.now(), redrawMarked: false },
+      { ...other, receiverId: mine.receiverId },
+    ]),
+  ]);
+  return other.receiverId;
 }
 
 async function receiverInfo(db: Db, receiverId: string): Promise<Receiver> {
@@ -87,6 +135,7 @@ publicRoutes.get("/:token", async (c) => {
     budget: round.budget,
     exchangeDate: round.exchangeDate,
     drawDate: round.drawDate,
+    look: await lookOrDefault(db, round.look),
     status: round.status === "drawn" ? "drawn" : "draft",
   };
   // Before the draw nobody has a match yet: just their joining/skipping answer.
@@ -103,7 +152,8 @@ publicRoutes.get("/:token", async (c) => {
 
   body.participantCount = total?.n ?? 0;
   body.participating = !!assignment;
-  if (assignment?.pickedAt) {
+  // Marked for a redraw: show the parcel table again, as if they hadn't picked yet.
+  if (assignment?.pickedAt && !assignment.redrawMarked) {
     body.hasPicked = true;
     body.receiver = await receiverInfo(db, assignment.receiverId);
   }
@@ -113,7 +163,14 @@ publicRoutes.get("/:token", async (c) => {
 publicRoutes.post("/:token/pick", async (c) => {
   const db = c.var.db;
   const person = await personByToken(db, c.req.param("token"));
-  const { assignment } = await requireParticipation(db, person.id);
+  const { round, assignment } = await requireParticipation(db, person.id);
+
+  // Marked for a redraw: this pick swaps them with someone who hasn't picked yet.
+  if (assignment.redrawMarked) {
+    const receiverId = await redrawSwap(db, round.id, assignment);
+    const body: PickResponse = { receiver: await receiverInfo(db, receiverId) };
+    return c.json(body);
+  }
 
   // Idempotent: keeps the first pick time if they open the parcel twice.
   await db

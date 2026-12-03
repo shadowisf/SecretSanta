@@ -1,3 +1,5 @@
+import type { Look } from "./looks";
+
 export type RoundStatus = "draft" | "drawn" | "closed";
 
 export interface ApiError {
@@ -13,6 +15,8 @@ export interface PublicRound {
   exchangeDate: string;
   /** Planned drawing day (ISO date), or null for older rounds. */
   drawDate: string | null;
+  /** The round's visual theme, in full (the page styles itself from it). */
+  look: Look;
   /** "draft" = coming soon (names not drawn yet); "drawn" = open for picking. */
   status: Exclude<RoundStatus, "closed">;
 }
@@ -83,6 +87,8 @@ export interface AdminRound {
   exchangeDate: string;
   /** Planned drawing day (ISO date), or null for older rounds. */
   drawDate: string | null;
+  /** The id of the round's visual theme (see Look). */
+  look: string;
   status: RoundStatus;
   createdAt: number;
   /** People who said they're joining (meaningful while the round is a draft). */
@@ -95,6 +101,8 @@ export interface AdminAssignment {
   giver: { id: string; name: string; color: string | null };
   receiver: { id: string; name: string; color: string | null };
   pickedAt: number | null;
+  /** Marked for a redraw: their link shows the parcel table again until they pick once more. */
+  redrawMarked: boolean;
 }
 
 /** POST /santa/admin/rounds/:id/draw and /redraw */

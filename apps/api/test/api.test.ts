@@ -8,6 +8,7 @@ import type {
   AdminRound,
   AdminRsvps,
   DrawResponse,
+  Look,
   MeResponse,
   PickResponse,
   SessionResponse,
@@ -487,6 +488,66 @@ describe("a full round", () => {
     expect((await me(ps[0]!.token)).hasPicked).toBe(false);
   });
 
+  it("marked people pick again, swapping with someone who hasn't picked", async () => {
+    const cookie = await login();
+    const ps = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee", "Eve"]);
+    const round = await createRound(cookie, ps);
+    await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }));
+    const [ana, ben] = ps as [AdminPerson, AdminPerson];
+    const mark = (personId: string, marked: boolean) =>
+      call(`/santa/admin/rounds/${round.id}/assignments/${personId}`, {
+        method: "PATCH",
+        body: { marked },
+        cookie,
+      });
+    const row = async (id: string) =>
+      (await assignmentsFor(cookie, round.id)).find((a) => a.giver.id === id)!;
+
+    const marked409 = await json<{ error: string }>(mark(ana.id, true), 409);
+    expect(marked409.error).toMatch(/haven't opened/); // nothing to redraw before a pick
+
+    const first = await pick(ana.token);
+    const bens = await pick(ben.token); // Ben has seen his giftee: his match must never change
+    await json(mark(ana.id, true));
+    expect(await row(ana.id)).toMatchObject({ redrawMarked: true });
+
+    // Their link looks like they haven't drawn yet.
+    expect(await me(ana.token)).toMatchObject({ hasPicked: false, receiver: null });
+
+    const before = await assignmentsFor(cookie, round.id);
+    const again = await pick(ana.token);
+    expect(again.receiver.name).not.toBe(first.receiver.name);
+    expect(again.receiver.name).not.toBe("Ana");
+    expect(await me(ana.token)).toMatchObject({ hasPicked: true, receiver: again.receiver });
+    expect(await row(ana.id)).toMatchObject({ redrawMarked: false }); // used up
+    expect((await me(ben.token)).receiver?.name).toBe(bens.receiver.name);
+
+    const after = await assignmentsFor(cookie, round.id);
+    expect(new Set(after.map((a) => a.receiver.id)).size).toBe(5);
+    expect(after.every((a) => a.giver.id !== a.receiver.id)).toBe(true);
+    const changed = after.filter(
+      (a) =>
+        a.giver.id !== ana.id &&
+        before.find((b) => b.giver.id === a.giver.id)!.receiver.id !== a.receiver.id,
+    );
+    expect(changed).toHaveLength(1);
+    expect(changed[0]!.pickedAt).toBeNull();
+
+    // Picking again without a new mark just shows the same giftee.
+    expect((await pick(ana.token)).receiver.name).toBe(again.receiver.name);
+
+    // Unmarking works; and once everyone else has picked, marking is refused.
+    await json(mark(ana.id, true));
+    await json(mark(ana.id, false));
+    expect(await row(ana.id)).toMatchObject({ redrawMarked: false });
+    for (const p of ps.slice(2)) await pick(p.token);
+    const none = await json<{ error: string }>(mark(ana.id, true), 409);
+    expect(none.error).toMatch(/nobody to swap with/);
+
+    await json(call(`/santa/admin/rounds/${round.id}/close`, { method: "POST", cookie }));
+    await json(mark(ana.id, false), 409); // only while ongoing
+  });
+
   it("avoids last month's pairs in the next round", async () => {
     const cookie = await login();
     const ps = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee", "Eve", "Fay"]);
@@ -553,6 +614,107 @@ describe("a full round", () => {
     await json(edit({ budget: "Up to AED 20" })); // still editable while ongoing
     await json(call(`/santa/admin/rounds/${round.id}/close`, { method: "POST", cookie }));
     await json(edit({ budget: "Up to AED 25" }), 409);
+  });
+
+  it("gives each round a look that participants see, and validates it", async () => {
+    const cookie = await login();
+    const [ana] = await addPeople(cookie, ["Ana", "Ben", "Cy"]);
+    const round = await createRound(cookie);
+    expect(round.look).toBe("default");
+    expect((await me(ana!.token)).round?.look).toMatchObject({ id: "default", name: "Default" });
+
+    const edit = (body: object) =>
+      call(`/santa/admin/rounds/${round.id}`, { method: "PATCH", body, cookie });
+    const { round: edited } = await json<{ round: AdminRound }>(edit({ look: "cozy-night" }));
+    expect(edited.look).toBe("cozy-night");
+    expect((await me(ana!.token)).round?.look).toMatchObject({
+      id: "cozy-night",
+      object: "tin",
+      colors: { page: "#151b2e" },
+    });
+    await json(edit({ look: "neon-disco" }), 400);
+
+    await json(call(`/santa/admin/rounds/${round.id}`, { method: "DELETE", cookie }));
+    const { round: withLook } = await json<{ round: AdminRound }>(
+      call("/santa/admin/rounds", {
+        method: "POST",
+        body: { label: "Jan", ...ROUND_BODY, look: "winter" },
+        cookie,
+      }),
+      201,
+    );
+    expect(withLook.look).toBe("winter");
+  });
+
+  it("lets the organizer add, edit and delete themes", async () => {
+    const cookie = await login();
+    const list = async () =>
+      (await json<{ looks: Look[] }>(call("/santa/admin/looks", { cookie }))).looks;
+    const seeded = await list();
+    expect(seeded.map((l) => l.id)).toContain("default");
+    expect(seeded).toHaveLength(9);
+
+    const body = {
+      name: "Peppermint Party",
+      blurb: "Pink and mint",
+      colors: {
+        page: "#ffeef2",
+        card: "#ffffff",
+        primary: "#e63962",
+        secondary: "#2bb3a3",
+        highlight: "#ffd166",
+        text: "#2a1a1f",
+      },
+      headingFont: "fredoka",
+      bodyFont: "nunito",
+      object: "jar",
+      patterns: "candy",
+    };
+    const { look } = await json<{ look: Look }>(
+      call("/santa/admin/looks", { method: "POST", body, cookie }),
+      201,
+    );
+    expect(look).toMatchObject({ name: "Peppermint Party", object: "jar" });
+    await json(
+      call("/santa/admin/looks", { method: "POST", body: { ...body, object: "rocket" }, cookie }),
+      400,
+    );
+
+    const { look: edited } = await json<{ look: Look }>(
+      call(`/santa/admin/looks/${look.id}`, {
+        method: "PATCH",
+        body: { ...body, name: "Peppermint" },
+        cookie,
+      }),
+    );
+    expect(edited.name).toBe("Peppermint");
+
+    // A round using it falls back to Default when it's deleted.
+    const round = await json<{ round: AdminRound }>(
+      call("/santa/admin/rounds", {
+        method: "POST",
+        body: { label: "Jan", ...ROUND_BODY, look: look.id },
+        cookie,
+      }),
+      201,
+    );
+    expect(round.round.look).toBe(look.id);
+    await json(call(`/santa/admin/looks/${look.id}`, { method: "DELETE", cookie }));
+    expect((await list()).find((l) => l.id === look.id)).toBeUndefined();
+    const { rounds } = await json<{ rounds: AdminRound[] }>(
+      call("/santa/admin/rounds", { cookie }),
+    );
+    expect(rounds[0]!.look).toBe("default");
+
+    await json(call("/santa/admin/looks/default", { method: "DELETE", cookie }), 409);
+    await json(
+      call("/santa/admin/rounds", {
+        method: "POST",
+        body: { label: "Feb", ...ROUND_BODY, look: "nope" },
+        cookie,
+      }),
+      400,
+    );
   });
 
   it("validates round input", async () => {

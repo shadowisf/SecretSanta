@@ -1,0 +1,1 @@
+ALTER TABLE `rounds` ADD `look` text DEFAULT 'default' NOT NULL;

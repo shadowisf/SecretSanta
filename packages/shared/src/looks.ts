@@ -1,0 +1,142 @@
+import { z } from "zod";
+
+/**
+ * Looks (visual themes) live in the database so the organizer can add, edit and delete them. Each
+ * round uses one. A look is six base colors plus a font pair, the gift object and its wrapping
+ * patterns; the web app derives the rest (hover shades, soft text, text on buttons…) from these.
+ */
+
+/** The look every round starts with. It can be edited but not deleted. */
+export const DEFAULT_LOOK_ID = "default";
+
+/** Heading/body fonts a look can use (all loaded by the web app's root layout). */
+export const LOOK_FONTS = [
+  { key: "nunito", name: "Nunito (rounded)" },
+  { key: "caveat", name: "Caveat (handwritten)" },
+  { key: "mountains", name: "Mountains of Christmas" },
+  { key: "lora", name: "Lora (serif)" },
+  { key: "dancing", name: "Dancing Script" },
+  { key: "quicksand", name: "Quicksand" },
+  { key: "kalam", name: "Kalam (marker)" },
+  { key: "sniglet", name: "Sniglet (bubbly)" },
+  { key: "baloo", name: "Baloo 2" },
+  { key: "fredoka", name: "Fredoka" },
+  { key: "comfortaa", name: "Comfortaa" },
+  { key: "playfair", name: "Playfair Display" },
+] as const;
+export type LookFont = (typeof LOOK_FONTS)[number]["key"];
+
+/** What the gift is: they all unwrap the same way (untie, lid off, card rises out). */
+export const GIFT_OBJECTS = [
+  { key: "parcel", name: "Wrapped parcel" },
+  { key: "bag", name: "Gift bag" },
+  { key: "tin", name: "Cookie tin" },
+  { key: "snowy-tin", name: "Snowy cookie tin" },
+  { key: "house", name: "Gingerbread house" },
+  { key: "jar", name: "Candy jar" },
+  { key: "lantern", name: "Lantern" },
+  { key: "chest", name: "Jewelry chest" },
+] as const;
+export type GiftObject = (typeof GIFT_OBJECTS)[number]["key"];
+
+/** The card with the giftee's name that rises out of the gift. */
+export const CARD_STYLES = [
+  { key: "card", name: "Plain card" },
+  { key: "tag", name: "Gift tag" },
+  { key: "postcard", name: "Postcard" },
+  { key: "letter", name: "Sealed letter" },
+  { key: "ornament", name: "Ornament" },
+  { key: "ticket", name: "Ticket" },
+  { key: "cookie", name: "Iced cookie" },
+  { key: "frosted", name: "Frosted card" },
+] as const;
+export type CardStyle = (typeof CARD_STYLES)[number]["key"];
+
+/** The little marker in front of list items (e.g. the gift ideas). */
+export const BULLET_STYLES = [
+  { key: "dot", name: "Dot" },
+  { key: "button", name: "Sewing button" },
+  { key: "star", name: "Star" },
+  { key: "snowflake", name: "Snowflake" },
+  { key: "bauble", name: "Bauble" },
+  { key: "peppermint", name: "Peppermint" },
+  { key: "heart", name: "Heart" },
+  { key: "gem", name: "Gem" },
+] as const;
+export type BulletStyle = (typeof BULLET_STYLES)[number]["key"];
+
+/** The mix of wrapping-paper patterns on the table. */
+export const PATTERN_SETS = [
+  { key: "mixed", name: "Mixed" },
+  { key: "craft", name: "Craft (dots, stripes, plaid)" },
+  { key: "plaid", name: "Tartan" },
+  { key: "snow", name: "Snowy dots" },
+  { key: "candy", name: "Candy stripes" },
+  { key: "icing", name: "Icing checks" },
+  { key: "aurora", name: "Soft bands" },
+  { key: "elegant", name: "Stripes and checks" },
+] as const;
+export type PatternSet = (typeof PATTERN_SETS)[number]["key"];
+
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Colors must look like #AABBCC");
+
+export const lookColorsSchema = z.object({
+  /** The page background. */
+  page: hex,
+  /** Cards and paper. */
+  card: hex,
+  /** Main accent: primary buttons, the name on the tag. */
+  primary: hex,
+  /** Second accent: secondary buttons, badges. */
+  secondary: hex,
+  /** Highlight: tape labels and small touches. */
+  highlight: hex,
+  /** Text. */
+  text: hex,
+});
+export type LookColors = z.infer<typeof lookColorsSchema>;
+
+/** Creating or editing a look. */
+export const lookInputSchema = z.object({
+  name: z.string().trim().min(1, "Give the theme a name").max(40),
+  blurb: z.string().trim().max(120).default(""),
+  colors: lookColorsSchema,
+  headingFont: z.enum(LOOK_FONTS.map((f) => f.key) as [LookFont, ...LookFont[]]),
+  bodyFont: z.enum(LOOK_FONTS.map((f) => f.key) as [LookFont, ...LookFont[]]),
+  object: z.enum(GIFT_OBJECTS.map((o) => o.key) as [GiftObject, ...GiftObject[]]),
+  patterns: z.enum(PATTERN_SETS.map((p) => p.key) as [PatternSet, ...PatternSet[]]),
+  card: z.enum(CARD_STYLES.map((c) => c.key) as [CardStyle, ...CardStyle[]]).default("tag"),
+  bullet: z
+    .enum(BULLET_STYLES.map((b) => b.key) as [BulletStyle, ...BulletStyle[]])
+    .default("button"),
+  /** Handmade touches: tilted cards and tape labels, dashed stitching. Off = straight, clean edges. */
+  handmade: z.boolean().default(true),
+});
+export type LookInput = z.input<typeof lookInputSchema>;
+
+/** A look as stored and served. */
+export interface Look extends z.infer<typeof lookInputSchema> {
+  id: string;
+}
+
+/** The Default look as first seeded: a stand-in when no look could be loaded. */
+export const FALLBACK_LOOK: Look = {
+  id: DEFAULT_LOOK_ID,
+  name: "Default",
+  blurb: "Clean and neutral: warm white, festive red and green.",
+  colors: {
+    page: "#f4f1ec",
+    card: "#ffffff",
+    primary: "#d0393f",
+    secondary: "#1f6f50",
+    highlight: "#f2b33d",
+    text: "#24211e",
+  },
+  headingFont: "nunito",
+  bodyFont: "nunito",
+  object: "parcel",
+  patterns: "mixed",
+  card: "card",
+  bullet: "dot",
+  handmade: false,
+};
