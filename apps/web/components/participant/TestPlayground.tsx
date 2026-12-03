@@ -18,13 +18,15 @@ import { ParticipantClientProvider, type ParticipantClient } from "./client";
 import { Notice, ParticipantView } from "./ParticipantApp";
 import { Sep } from "../Sep";
 
-type Scenario = "pick" | "picked" | "coming-soon" | "not-in-draw" | "no-round" | "broken-link";
+type Scenario =
+  "pick" | "picked" | "coming-soon" | "not-in-draw" | "no-round" | "broken-link" | "late-join";
 
 const SCENARIOS: { id: Scenario; label: string; hint: string }[] = [
   { id: "pick", label: "Pick a parcel", hint: "Names drawn, hasn't picked yet" },
   { id: "picked", label: "Already picked", hint: "Shows the reveal straight away" },
   { id: "coming-soon", label: "Coming soon", hint: "Draft round: join or skip" },
   { id: "not-in-draw", label: "Not in this draw", hint: "Drawn, but they didn't join" },
+  { id: "late-join", label: "Join after the draw", hint: "Never answered; names are drawn" },
   { id: "no-round", label: "No round open", hint: "Between rounds" },
   { id: "broken-link", label: "Broken link", hint: "Unknown or old link" },
 ];
@@ -68,6 +70,7 @@ function fakeMe(s: Settings, looks: Look[]): MeResponse {
     receiver: null,
     rsvp: null,
     canRsvp: false,
+    canJoinLate: false,
   };
   if (s.scenario === "no-round") return base;
   const round = {
@@ -84,6 +87,7 @@ function fakeMe(s: Settings, looks: Look[]): MeResponse {
   }
   const drawn = { ...base, round: { ...round, status: "drawn" as const } };
   if (s.scenario === "not-in-draw") return drawn;
+  if (s.scenario === "late-join") return { ...drawn, canJoinLate: true };
   return {
     ...drawn,
     participating: true,
@@ -138,8 +142,13 @@ export function TestPlayground() {
         await wait(300);
         return { rsvp: joining ? "joining" : "skipping" };
       },
+      // Joining late: now in the draw, straight to the table.
+      join: async () => {
+        await wait(300);
+        return fakeMe({ ...settings, scenario: "pick" }, looks);
+      },
     }),
-    [settings.giftee],
+    [settings, looks],
   );
 
   const me = useMemo(() => fakeMe(settings, looks), [settings, looks]);

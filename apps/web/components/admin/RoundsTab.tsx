@@ -10,6 +10,8 @@ import {
   type DrawResponse,
   dayInSentence,
   formatDate,
+  AUTO_HOUR,
+  onDay,
 } from "@santa/shared";
 import { api, errorMessage } from "@/lib/api";
 import { ConfirmButton } from "./ConfirmButton";
@@ -34,6 +36,7 @@ import { Modal } from "./Modal";
 import { useToast } from "./Toast";
 import { WhoGotWho } from "./WhoGotWho";
 import { Sep } from "../Sep";
+import { beforeDraw, isLive, ROUND_STATUS } from "./status";
 
 /** What the Rounds tab is showing: the list, the new-round form, or one round's details. */
 type View = { kind: "list" } | { kind: "new" } | { kind: "round"; id: string };
@@ -81,12 +84,12 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
         const { rounds } = await api<{ rounds: AdminRound[] }>("/admin/rounds");
         const round = target.kind === "round" ? rounds.find((r) => r.id === target.id) : undefined;
         setRsvps(
-          round?.status === "draft"
+          round && beforeDraw(round.status)
             ? await api<AdminRsvps>(`/admin/rounds/${round.id}/rsvps`)
             : null,
         );
         setAssignments(
-          round && round.status !== "draft"
+          round && !beforeDraw(round.status)
             ? (
                 await api<{ assignments: AdminAssignment[] }>(
                   `/admin/rounds/${round.id}/assignments`,
@@ -280,7 +283,7 @@ function RoundList({
                     <Sep />
                     {formatDate(r.exchangeDate)}
                     <Sep />
-                    {r.status === "draft" ? (
+                    {beforeDraw(r.status) ? (
                       <>
                         {r.joiningCount} joining
                         {r.drawDate && (
@@ -322,11 +325,7 @@ function RoundList({
   );
 }
 
-const STATUS_TAGS = {
-  draft: { text: "Draft", className: "bg-mustard text-on-highlight" },
-  drawn: { text: "Ongoing", className: "bg-pine text-on-accent" },
-  closed: { text: "Past", className: "bg-ink/10 text-ink/75" },
-} as const;
+const STATUS_TAGS = ROUND_STATUS;
 
 /** Trash-icon button that deletes a round (any status) after a confirmation explaining the impact. */
 function DeleteRoundButton({
@@ -339,12 +338,11 @@ function DeleteRoundButton({
   /** A labelled button (round header) rather than just the icon (list rows). */
   withText?: boolean;
 }) {
-  const detail =
-    round.status === "draft"
-      ? "Everyone's joining/skipping answers for it are deleted too."
-      : round.status === "drawn"
-        ? `Names are already drawn${round.pickedCount > 0 ? ` and ${round.pickedCount} ${round.pickedCount === 1 ? "person has" : "people have"} picked` : ""}. The pairings and answers are deleted, and links go back to showing no round. This can't be undone.`
-        : "Its pairings are deleted too, so next month's draw can't avoid repeating them. This can't be undone.";
+  const detail = beforeDraw(round.status)
+    ? "Everyone's joining/skipping answers for it are deleted too."
+    : isLive(round.status)
+      ? `Names are already drawn${round.pickedCount > 0 ? ` and ${round.pickedCount} ${round.pickedCount === 1 ? "person has" : "people have"} picked` : ""}. The pairings and answers are deleted, and links go back to showing no round. This can't be undone.`
+      : "Its pairings are deleted too, so next month's draw can't avoid repeating them. This can't be undone.";
   return (
     <ConfirmButton
       className={
@@ -370,7 +368,7 @@ function StatusTag({ round }: { round: AdminRound }) {
   return (
     <span
       // Fixed width so badges line up whatever their text.
-      className={`inline-block w-24 rounded-full px-3 py-1 text-center text-xs font-bold tracking-widest uppercase ${tag.className}`}
+      className={`inline-block w-28 rounded-full px-3 py-1 text-center text-xs font-bold tracking-widest uppercase ${tag.className}`}
     >
       {tag.text}
     </span>
@@ -449,7 +447,7 @@ function RoundDetail({
               Mark as draft
             </ConfirmButton>
           )}
-          {round.status === "drawn" && (
+          {isLive(round.status) && (
             <ConfirmButton
               // Styled like "Delete round": it ends the round for everyone.
               className="btn-ghost min-h-9 px-4 py-1 text-sm text-berry"
@@ -493,9 +491,9 @@ function RoundDetail({
         <Detail label="Exchange day" value={formatDate(round.exchangeDate)} />
       </dl>
 
-      {round.status === "draft" && rsvps && <DraftPanel round={round} rsvps={rsvps} act={act} />}
+      {beforeDraw(round.status) && rsvps && <DraftPanel round={round} rsvps={rsvps} act={act} />}
 
-      {round.status !== "draft" && (
+      {!beforeDraw(round.status) && (
         <section className="mt-8">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="font-hand text-3xl font-bold">Who has picked</h3>
@@ -540,7 +538,7 @@ function RoundDetail({
                       : "hasn't picked yet"}
                 </span>
                 {/* Only people who've picked can be marked: their link then shows the parcels again. */}
-                {round.status === "drawn" && (a.pickedAt || a.redrawMarked) && (
+                {isLive(round.status) && (a.pickedAt || a.redrawMarked) && (
                   <button
                     type="button"
                     aria-pressed={a.redrawMarked}
@@ -578,14 +576,14 @@ function RoundDetail({
         </section>
       )}
 
-      {round.status !== "draft" && (
+      {!beforeDraw(round.status) && (
         <section className="mt-8">
           <h3 className="font-hand mb-3 text-3xl font-bold">Who got who</h3>
           <WhoGotWho assignments={assignments} />
         </section>
       )}
 
-      {round.status === "drawn" && (
+      {isLive(round.status) && (
         <section className="mt-8 flex flex-wrap items-center gap-3">
           {round.pickedCount === 0 ? (
             <ConfirmButton
@@ -649,7 +647,7 @@ function EditRound({
   return (
     <>
       {error && <ErrorBox error={error} />}
-      {round.status === "drawn" && (
+      {isLive(round.status) && (
         <p className="mb-4 rounded-xl bg-mustard/20 px-4 py-2 text-sm">
           Names are already drawn, so changes only update the details people see. Matches stay the
           same.
@@ -688,6 +686,7 @@ function DraftPanel({
   act: (fn: () => Promise<ActionResult>) => Promise<void>;
 }) {
   const joining = rsvps.joining.length;
+  const scheduled = round.status === "scheduled";
   const groups: [string, React.ReactNode, AdminRsvps["joining"]][] = [
     ["Joining", <GiftIcon key="g" className="h-5 w-5 text-pine" />, rsvps.joining],
     ["Skipping for now", <MoonIcon key="m" className="h-5 w-5 text-ink-soft" />, rsvps.skipping],
@@ -746,24 +745,67 @@ function DraftPanel({
             You need at least {MIN_PARTICIPANTS} people joining to draw names.
           </p>
         )}
-        <button
-          type="button"
-          className="btn-primary mt-4 px-8 text-lg"
-          disabled={joining < MIN_PARTICIPANTS}
-          onClick={() =>
-            act(async () =>
-              drawMessage(
-                await api<DrawResponse>(`/admin/rounds/${round.id}/draw`, { method: "POST" }),
-              ),
-            )
-          }
-        >
-          <ShuffleIcon className="h-5 w-5" />
-          Draw names
-        </button>
+        {scheduled && round.drawDate && (
+          <p className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-pine/10 px-4 py-2 font-bold text-pine">
+            <ClockIcon className="h-5 w-5" />
+            Names get drawn automatically at {AUTO_HOUR}am (UAE time) {onDay(round.drawDate)}, if at
+            least {MIN_PARTICIPANTS} people are joining.
+          </p>
+        )}
+        <div className="mt-4 flex flex-wrap justify-center gap-3">
+          {scheduled ? (
+            <button
+              type="button"
+              className="btn-ghost px-6 text-lg"
+              onClick={() =>
+                act(async () => {
+                  await api(`/admin/rounds/${round.id}/unschedule`, { method: "POST" });
+                  return { message: "Schedule cancelled. The round is a draft again." };
+                })
+              }
+            >
+              <XIcon className="h-5 w-5" />
+              Cancel schedule
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn-ghost px-6 text-lg"
+              disabled={!round.drawDate}
+              title={round.drawDate ? undefined : "Set a drawing day first (Edit details)"}
+              onClick={() =>
+                act(async () => {
+                  await api(`/admin/rounds/${round.id}/schedule`, { method: "POST" });
+                  return {
+                    message: `Scheduled: names get drawn automatically ${onDay(round.drawDate!)} at ${AUTO_HOUR}am.`,
+                  };
+                })
+              }
+            >
+              <ClockIcon className="h-5 w-5" />
+              Schedule draw
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn-primary px-8 text-lg"
+            disabled={joining < MIN_PARTICIPANTS}
+            onClick={() =>
+              act(async () =>
+                drawMessage(
+                  await api<DrawResponse>(`/admin/rounds/${round.id}/draw`, { method: "POST" }),
+                ),
+              )
+            }
+          >
+            <ShuffleIcon className="h-5 w-5" />
+            Draw names now
+          </button>
+        </div>
         <p className="mt-3 text-sm text-ink-soft">
-          Matches are decided the moment you press Draw. After that, answers are locked and people
-          can open their links to pick a parcel.
+          {scheduled
+            ? "Until then, links keep showing coming soon and people can still answer. You can also draw now."
+            : `Schedule it to draw by itself at ${AUTO_HOUR}am on the drawing day, or draw now. Once drawn, answers are locked and people can pick a gift (anyone who never answered can still join).`}
         </p>
       </div>
     </>
@@ -826,7 +868,7 @@ function RoundForm({
   // The round is named after the month of its exchange day.
   const label = monthLabel(exchangeDate);
   // Once names are drawn the drawing day is history, so it's optional when editing.
-  const alreadyDrawn = initial !== undefined && initial.status !== "draft";
+  const alreadyDrawn = initial !== undefined && !beforeDraw(initial.status);
 
   return (
     <form

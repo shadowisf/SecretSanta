@@ -29,12 +29,9 @@ import { ConfirmButton } from "./ConfirmButton";
 import { Modal } from "./Modal";
 import { PersonForm, type PersonChanges } from "./PersonForm";
 import { Sep } from "../Sep";
+import { beforeDraw, ROUND_STATUS } from "./status";
 
-const STATUS = {
-  draft: { text: "Draft", className: "bg-mustard text-on-highlight" },
-  drawn: { text: "Ongoing", className: "bg-pine text-on-accent" },
-  closed: { text: "Past", className: "bg-ink/10 text-ink/75" },
-} as const;
+const STATUS = ROUND_STATUS;
 
 /** One person's page: their details, stats, the current round and their history. */
 export function PersonDetail({
@@ -268,7 +265,7 @@ function CurrentRound({
 
   const { round } = current;
   let status: React.ReactNode;
-  if (round.status === "draft") {
+  if (beforeDraw(round.status)) {
     status = !person.active
       ? "Inactive, so they can't join this round."
       : current.rsvp === "joining"
@@ -301,7 +298,7 @@ function CurrentRound({
           {STATUS[round.status].text}
         </span>
         <span className="font-bold">{roundName(round.label)}</span>
-        {round.status === "draft" && round.drawDate && (
+        {beforeDraw(round.status) && round.drawDate && (
           <span className="text-sm text-ink-soft">
             <Sep className="mr-2" />
             drawing day {dayInSentence(round.drawDate)}

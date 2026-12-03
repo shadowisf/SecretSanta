@@ -9,7 +9,7 @@ import { LookContext, useLook, useLookPolling, useRememberedLook } from "@/lib/l
 import { useWording } from "@/lib/wording";
 import { PaperCard, TapeLabel } from "../Craft";
 import { GiftTag } from "../GiftTag";
-import { RefreshIcon } from "../Icons";
+import { GiftIcon, MoonIcon, RefreshIcon } from "../Icons";
 import { RememberedLook } from "../RememberedLook";
 import { ParcelArt } from "../ParcelArt";
 import { AfterCard } from "./AfterCard";
@@ -97,7 +97,10 @@ export function ParticipantApp({ token }: { token: string }) {
 }
 
 /** Everything after loading: coming soon, not in this draw, the parcel table, or the reveal. */
-export function ParticipantView({ me, token }: { me: MeResponse; token: string }) {
+export function ParticipantView({ me: loaded, token }: { me: MeResponse; token: string }) {
+  // After joining late, the page switches to the fresh data (now in the draw) without a reload.
+  const [joined, setJoined] = useState<MeResponse | null>(null);
+  const me = joined ? { ...joined, round: loaded.round } : loaded;
   // The page takes on the round's look, parcels included. Between rounds it keeps the last look
   // this browser saw, so it doesn't drop back to the default parcel.
   const remembered = useRememberedLook();
@@ -105,12 +108,20 @@ export function ParticipantView({ me, token }: { me: MeResponse; token: string }
   useLook(look);
   return (
     <LookContext.Provider value={look}>
-      <ParticipantScreen me={me} token={token} />
+      <ParticipantScreen me={me} token={token} onJoined={setJoined} />
     </LookContext.Provider>
   );
 }
 
-function ParticipantScreen({ me, token }: { me: MeResponse; token: string }) {
+function ParticipantScreen({
+  me,
+  token,
+  onJoined,
+}: {
+  me: MeResponse;
+  token: string;
+  onJoined: (me: MeResponse) => void;
+}) {
   if (!me.round) {
     return (
       <Notice
@@ -121,6 +132,9 @@ function ParticipantScreen({ me, token }: { me: MeResponse; token: string }) {
     );
   }
   if (me.round.status === "draft") return <ComingSoon me={me} token={token} />;
+  if (!me.participating && me.canJoinLate) {
+    return <LateJoin me={me} token={token} onJoined={onJoined} />;
+  }
   if (!me.participating) {
     return (
       <Notice
@@ -283,6 +297,96 @@ function Round({ me, token }: { me: MeResponse; token: string }) {
         )}
       </div>
     </>
+  );
+}
+
+/**
+ * Names are drawn but this person never answered: they can still join, and joining takes them
+ * straight to the gifts on the table.
+ */
+function LateJoin({
+  me,
+  token,
+  onJoined,
+}: {
+  me: MeResponse;
+  token: string;
+  onJoined: (me: MeResponse) => void;
+}) {
+  const client = useParticipantClient();
+  const words = useWording();
+  const [busy, setBusy] = useState<"join" | "skip" | null>(null);
+  const [skipped, setSkipped] = useState(false);
+  const [error, setError] = useState("");
+  const round = me.round!;
+
+  if (skipped) {
+    return (
+      <Notice
+        title="No worries!"
+        body={`You're skipping ${roundName(round.label)}. See you next round.`}
+        sleeping
+      />
+    );
+  }
+  return (
+    <div className="pt-10">
+      <PaperCard className="mx-auto max-w-md px-7 pt-10 pb-8 text-center" tilt={-1}>
+        <TapeLabel>{roundName(round.label)}</TapeLabel>
+        <div className="mx-auto mt-5 w-28">
+          <ParcelArt variant={2} />
+        </div>
+        <h1 className="font-hand mt-3 text-5xl leading-none font-bold">Hi {me.person.name}!</h1>
+        <p className="mt-4 text-lg">
+          Names are already drawn, but there's still room for you. Join now and pick your{" "}
+          {words.noun} straight away.
+        </p>
+        {error && (
+          <p role="alert" className="mt-4 font-bold text-berry">
+            {error}
+          </p>
+        )}
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={busy !== null}
+            onClick={async () => {
+              setBusy("join");
+              setError("");
+              try {
+                onJoined(await client.join(token));
+              } catch (err) {
+                setError(errorMessage(err));
+                setBusy(null);
+              }
+            }}
+          >
+            <GiftIcon />
+            {busy === "join" ? "Joining…" : "I'm joining"}
+          </button>
+          <button
+            type="button"
+            className="btn-ghost"
+            disabled={busy !== null}
+            onClick={async () => {
+              setBusy("skip");
+              setError("");
+              try {
+                await client.rsvp(token, false);
+                setSkipped(true);
+              } catch (err) {
+                setError(errorMessage(err));
+                setBusy(null);
+              }
+            }}
+          >
+            <MoonIcon />
+            I'm skipping
+          </button>
+        </div>
+      </PaperCard>
+    </div>
   );
 }
 
