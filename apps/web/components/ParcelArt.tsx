@@ -114,6 +114,11 @@ interface ObjectShape {
   knot: [number, number];
   /** How many of `ribbons` are the thick bands (the rest are the bow). */
   bands: number;
+  /**
+   * Where the name card comes out (its sides set the card's width as it rises). Defaults to most
+   * of the rim; narrower for gifts with a narrow top.
+   */
+  mouth?: string;
 }
 
 /** The snowy tin is the cookie tin with a snow cap. */
@@ -127,7 +132,8 @@ const SHAPES: Record<Shape, ObjectShape> = {
     bands: 2,
   },
   bag: {
-    // A gift bag: narrower at the top, with a gathered neck under the cord.
+    // A gift bag: narrower at the top, with a gathered neck under the cord. Its opening is
+    // narrower than the other gifts', so the name card comes out smaller (see `mouth`).
     body: {
       style: {
         clipPath: "polygon(10% 0, 90% 0, 100% 90%, 96% 100%, 4% 100%, 0 90%)",
@@ -146,6 +152,8 @@ const SHAPES: Record<Shape, ObjectShape> = {
     ribbons: ["M18 41 L82 41", ...bow(50, 41)],
     knot: [50, 41],
     bands: 1,
+    // inside the bag's top edge (17%–83%), with a little room each side
+    mouth: "inset-x-[21%]",
   },
   tin: {
     // A round cookie tin: rounded bottom, a domed lid.
@@ -328,10 +336,13 @@ export function ParcelArt({ variant, opening = false, opened = false, mouthRef }
   return (
     <div className="relative aspect-square w-full select-none" aria-hidden="true">
       {/* soft shadow on the table */}
-      <div className="absolute inset-x-[10%] bottom-[1%] h-[8%] rounded-[50%] bg-ink/25 blur-[3px]" />
+      <div className="absolute inset-x-[10%] bottom-[1%] h-[8%] rounded-[50%] bg-[var(--ground-shadow)] blur-[3px]" />
 
       {/* marker along the rim, where the name card rises out (see `mouthRef`) */}
-      <div ref={mouthRef} className="pointer-events-none absolute inset-x-[14%] top-[36%] h-0" />
+      <div
+        ref={mouthRef}
+        className={`pointer-events-none absolute top-[36%] h-0 ${shape.mouth ?? "inset-x-[14%]"}`}
+      />
 
       {/* the body: stays whole when opened */}
       <div
@@ -339,8 +350,8 @@ export function ParcelArt({ variant, opening = false, opened = false, mouthRef }
         style={{ background: bodyBackground, ...shape.body.style }}
       >
         <BodyDetails object={object} snowy={snowy} />
-        {/* the opening: dark inside. Always there, hidden under the lid until it lifts off. */}
-        <div className="absolute inset-x-0 top-0 h-[8%] bg-gradient-to-b from-[#3b2a1b] to-[#6b4b30]" />
+        {/* the opening: the paper in shadow (so it suits any theme). Always there, hidden under the lid until it lifts off. */}
+        <div className="absolute inset-x-0 top-0 h-[8%] bg-gradient-to-b from-black/60 to-black/30" />
       </div>
 
       {/* the lid (or roof, cap, ruffle…): lifts straight up and fades away, in one smooth ease */}
@@ -371,7 +382,7 @@ export function ParcelArt({ variant, opening = false, opened = false, mouthRef }
               fill="none"
               // As a style, not an attribute: SVG attributes can't use the look's CSS colors.
               style={{ stroke: ribbon }}
-              strokeWidth={i < shape.bands ? 7 : 5}
+              strokeWidth={i < shape.bands ? 4.5 : 3.5}
               strokeLinecap="round"
               initial={false}
               animate={open ? { pathLength: 0, opacity: 0 } : { pathLength: 1, opacity: 1 }}
@@ -382,7 +393,7 @@ export function ParcelArt({ variant, opening = false, opened = false, mouthRef }
         <motion.circle
           cx={shape.knot[0]}
           cy={shape.knot[1]}
-          r={4.5}
+          r={3.5}
           style={{ fill: ribbon }}
           initial={false}
           animate={open ? { scale: 0, opacity: 0 } : { scale: 1, opacity: 1 }}

@@ -82,7 +82,7 @@ export function TapeLabel({
 }) {
   return (
     <span
-      className="inline-block rotate-[calc(-2deg*var(--tilt))] px-3 py-1 text-xs font-extrabold tracking-[0.18em] text-on-highlight uppercase shadow-[0_1px_2px_rgb(59_47_42/0.25)]"
+      className="inline-block rotate-[calc(-2deg*var(--tilt))] px-3 py-1 text-xs font-extrabold tracking-[0.18em] text-on-highlight uppercase shadow-[0_1px_2px_rgb(var(--shadow-tint)/0.25)]"
       style={{ backgroundColor: color }}
     >
       {children}

@@ -128,7 +128,7 @@ const CARDS: Record<CardStyle, (p: CardProps) => React.ReactNode> = {
           "repeating-linear-gradient(-45deg, var(--color-berry) 0 3cqw, var(--color-cream) 3cqw 5cqw, var(--color-pine) 5cqw 8cqw, var(--color-cream) 8cqw 10cqw)",
       }}
     >
-      <div className="relative rounded-[1cqw] bg-cream px-[6cqw] pt-[22cqw] pb-[9cqw] text-center">
+      <div className="relative rounded-[1cqw] bg-cream px-[6cqw] pt-[23cqw] pb-[9cqw] text-center">
         {/* stamp, with a scalloped edge */}
         <span
           className="absolute top-[4cqw] right-[5cqw] grid h-[17cqw] w-[14cqw] place-items-center"
@@ -151,7 +151,11 @@ const CARDS: Record<CardStyle, (p: CardProps) => React.ReactNode> = {
           className="absolute top-[11.5cqw] right-[2cqw] h-[2cqw] w-[24cqw] border-y-[0.5cqw] border-ink/25"
           aria-hidden="true"
         />
-        <Label className="text-left text-ink-soft">Dear Secret Santa, you're gifting</Label>
+        {/* handwritten greeting, under the stamp */}
+        <p className="font-hand text-left text-[8.5cqw] leading-tight font-bold whitespace-nowrap text-ink">
+          Dear Secret Santa,
+        </p>
+        <Label className="mt-[5cqw]" />
         <Name name={name} />
         <span className="mx-auto mt-[4cqw] block h-[0.5cqw] w-[60%] bg-ink/15" aria-hidden="true" />
       </div>
@@ -219,10 +223,6 @@ const CARDS: Record<CardStyle, (p: CardProps) => React.ReactNode> = {
             "radial-gradient(circle at 32% 28%, rgb(255 255 255 / .55) 0 6%, transparent 24%), radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--color-berry) 80%, #fff), var(--color-berry) 60%, color-mix(in srgb, var(--color-berry) 70%, #000))",
         }}
       >
-        <span
-          className="absolute inset-x-[4%] bottom-[16%] h-[3cqw] rounded-full bg-mustard/70"
-          aria-hidden="true"
-        />
         <Label className="text-on-accent/80" />
         <Name name={name} className="text-on-accent" />
       </div>
