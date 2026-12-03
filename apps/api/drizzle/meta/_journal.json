@@ -85,6 +85,13 @@
       "when": 1796264894454,
       "tag": "0011_holiday_themes",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796267875715,
+      "tag": "0012_snowfall",
+      "breakpoints": true
     }
   ]
 }

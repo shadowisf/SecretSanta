@@ -852,7 +852,12 @@ describe("a full round", () => {
       tape: false,
       seam: true,
       dashed: false,
+      snow: false, // not sent: off by default
     });
+    // Christmas themes have falling snow; the others don't.
+    const all = await list();
+    expect(all.find((l) => l.id === "winter")!.touches.snow).toBe(true);
+    expect(all.find((l) => l.id === "spooky-season")!.touches.snow).toBe(false);
 
     // A round using it falls back to Default when it's deleted.
     const round = await json<{ round: AdminRound }>(

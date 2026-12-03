@@ -145,6 +145,7 @@ export const LOOK_TOUCHES = [
     name: "Dashed borders",
     hint: "Boxes and dividers are dashed instead of solid.",
   },
+  { key: "snow", name: "Falling snow", hint: "Snowflakes drift down behind the page." },
 ] as const;
 export type LookTouch = (typeof LOOK_TOUCHES)[number]["key"];
 
@@ -154,6 +155,8 @@ export const lookTouchesSchema = z.object({
   tape: z.boolean(),
   seam: z.boolean(),
   dashed: z.boolean(),
+  // Added later, so older saved themes may not have it: treated as off.
+  snow: z.boolean().default(false),
 });
 export type LookTouches = z.infer<typeof lookTouchesSchema>;
 export const ALL_TOUCHES: LookTouches = {
@@ -162,6 +165,7 @@ export const ALL_TOUCHES: LookTouches = {
   tape: true,
   seam: true,
   dashed: true,
+  snow: true,
 };
 export const NO_TOUCHES: LookTouches = {
   tilt: false,
@@ -169,6 +173,7 @@ export const NO_TOUCHES: LookTouches = {
   tape: false,
   seam: false,
   dashed: false,
+  snow: false,
 };
 
 /** Gift ideas shown under the reveal when a look doesn't set its own. */
