@@ -42,7 +42,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: 40, opacity: 0, transition: { duration: 0.2 } }}
               transition={{ type: "spring", stiffness: 380, damping: 28 }}
-              className="pointer-events-auto flex items-center gap-2.5 rounded-xl bg-pine px-4 py-3 text-sm font-bold text-on-accent shadow-[0_10px_24px_-8px_rgb(59_47_42/0.55)]"
+              className="pointer-events-auto flex items-center gap-2.5 rounded-xl bg-pine px-4 py-3 text-sm font-bold text-on-accent shadow-[0_10px_24px_-8px_rgb(var(--shadow-tint)/0.55)]"
             >
               <CheckCircleIcon className="h-5 w-5" />
               {t.message}

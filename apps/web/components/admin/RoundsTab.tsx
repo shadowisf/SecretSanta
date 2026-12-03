@@ -307,9 +307,9 @@ function RoundList({
 }
 
 const STATUS_TAGS = {
-  draft: { text: "Draft", className: "bg-mustard text-ink" },
+  draft: { text: "Draft", className: "bg-mustard text-on-highlight" },
   drawn: { text: "Ongoing", className: "bg-pine text-on-accent" },
-  closed: { text: "Past", className: "bg-ink/10 text-ink-soft" },
+  closed: { text: "Past", className: "bg-ink/10 text-ink/75" },
 } as const;
 
 /** Trash-icon button that deletes a round (any status) after a confirmation explaining the impact. */
@@ -513,7 +513,7 @@ function RoundDetail({
                     }
                     className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                       a.redrawMarked
-                        ? "bg-mustard text-ink hover:bg-mustard/80"
+                        ? "bg-mustard text-on-highlight hover:bg-mustard/80"
                         : "border-2 border-ink/20 text-ink-soft hover:border-ink/40 hover:text-ink"
                     }`}
                   >
@@ -668,7 +668,7 @@ function DraftPanel({
                     <span
                       aria-hidden="true"
                       className="h-3 w-3 shrink-0 rounded-full"
-                      style={{ background: p.color ?? "#C19C6B" }}
+                      style={{ background: p.color ?? "var(--color-ink-soft)" }}
                     />
                     {p.name}
                   </li>

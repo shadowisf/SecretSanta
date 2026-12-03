@@ -30,9 +30,9 @@ const formatDay = (ms: number) =>
   new Date(ms).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
 const STATUS = {
-  draft: { text: "Draft", className: "bg-mustard text-ink" },
+  draft: { text: "Draft", className: "bg-mustard text-on-highlight" },
   drawn: { text: "Ongoing", className: "bg-pine text-on-accent" },
-  closed: { text: "Past", className: "bg-ink/10 text-ink-soft" },
+  closed: { text: "Past", className: "bg-ink/10 text-ink/75" },
 } as const;
 
 /** One person's page: their details, stats, the current round and their history. */
@@ -96,12 +96,12 @@ export function PersonDetail({
       <div className="flex flex-wrap items-center gap-3">
         <span
           className="h-5 w-5 shrink-0 rounded-full ring-2 ring-cream"
-          style={{ backgroundColor: person.color ?? "#6b5a50" }}
+          style={{ backgroundColor: person.color ?? "var(--color-ink-soft)" }}
           aria-hidden="true"
         />
         <h2 className="font-hand text-5xl leading-none font-bold">{person.name}</h2>
         {!person.active && (
-          <span className="rounded-lg bg-ink/10 px-2.5 py-1 text-xs font-bold tracking-widest text-ink-soft uppercase">
+          <span className="rounded-lg bg-ink/10 px-2.5 py-1 text-xs font-bold tracking-widest text-ink/75 uppercase">
             Inactive
           </span>
         )}
@@ -316,7 +316,7 @@ function Match({ person, shown }: { person: RsvpPerson; shown: boolean }) {
     >
       <span
         className="h-3 w-3 shrink-0 rounded-full"
-        style={{ backgroundColor: person.color ?? "#6b5a50" }}
+        style={{ backgroundColor: person.color ?? "var(--color-ink-soft)" }}
       />
       {person.name}
     </span>

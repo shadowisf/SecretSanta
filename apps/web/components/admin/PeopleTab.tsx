@@ -236,7 +236,7 @@ function PersonRow({
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <span
           className="h-4 w-4 shrink-0 rounded-full ring-2 ring-cream"
-          style={{ backgroundColor: person.color ?? "#6b5a50" }}
+          style={{ backgroundColor: person.color ?? "var(--color-ink-soft)" }}
           aria-hidden="true"
         />
         <button
@@ -260,7 +260,7 @@ function PersonRow({
 
       <div className="flex flex-wrap items-center gap-2">
         {!person.active && (
-          <span className="rounded-lg bg-ink/10 px-2.5 py-1 text-xs font-bold tracking-widest text-ink-soft uppercase">
+          <span className="rounded-lg bg-ink/10 px-2.5 py-1 text-xs font-bold tracking-widest text-ink/75 uppercase">
             Inactive
           </span>
         )}

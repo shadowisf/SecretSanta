@@ -7,7 +7,7 @@ import { EyeIcon, EyeOffIcon } from "../Icons";
 const Dot = ({ color }: { color: string | null }) => (
   <span
     className="inline-block h-3 w-3 shrink-0 rounded-full"
-    style={{ backgroundColor: color ?? "#6b5a50" }}
+    style={{ backgroundColor: color ?? "var(--color-ink-soft)" }}
     aria-hidden="true"
   />
 );
