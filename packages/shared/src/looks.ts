@@ -36,6 +36,9 @@ export const GIFT_OBJECTS = [
   { key: "jar", name: "Candy jar" },
   { key: "lantern", name: "Lantern" },
   { key: "chest", name: "Jewelry chest" },
+  { key: "sack", name: "Santa's sack" },
+  { key: "crate", name: "Wooden crate" },
+  { key: "stocking", name: "Stocking" },
 ] as const;
 export type GiftObject = (typeof GIFT_OBJECTS)[number]["key"];
 
@@ -49,6 +52,9 @@ export const CARD_STYLES = [
   { key: "ticket", name: "Ticket" },
   { key: "cookie", name: "Iced cookie" },
   { key: "frosted", name: "Frosted card" },
+  { key: "scroll", name: "Scroll" },
+  { key: "polaroid", name: "Photo print" },
+  { key: "receipt", name: "Receipt" },
 ] as const;
 export type CardStyle = (typeof CARD_STYLES)[number]["key"];
 
@@ -62,6 +68,9 @@ export const BULLET_STYLES = [
   { key: "peppermint", name: "Peppermint" },
   { key: "heart", name: "Heart" },
   { key: "gem", name: "Gem" },
+  { key: "bell", name: "Bell" },
+  { key: "tree", name: "Christmas tree" },
+  { key: "holly", name: "Holly" },
 ] as const;
 export type BulletStyle = (typeof BULLET_STYLES)[number]["key"];
 
@@ -75,6 +84,10 @@ export const PATTERN_SETS = [
   { key: "icing", name: "Icing checks" },
   { key: "aurora", name: "Soft bands" },
   { key: "elegant", name: "Stripes and checks" },
+  { key: "argyle", name: "Sweater knit" },
+  { key: "burlap", name: "Burlap" },
+  { key: "wood", name: "Wood grain" },
+  { key: "stars", name: "Starry" },
 ] as const;
 export type PatternSet = (typeof PATTERN_SETS)[number]["key"];
 

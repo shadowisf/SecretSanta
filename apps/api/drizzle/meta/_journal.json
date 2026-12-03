@@ -71,6 +71,13 @@
       "when": 1796263010177,
       "tag": "0009_drop_handmade",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796264215821,
+      "tag": "0010_more_themes",
+      "breakpoints": true
     }
   ]
 }
