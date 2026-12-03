@@ -50,6 +50,27 @@
       "when": 1796260665751,
       "tag": "0006_look_style",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796262776482,
+      "tag": "0007_look_ideas",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796263000564,
+      "tag": "0008_look_touches",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796263010177,
+      "tag": "0009_drop_handmade",
+      "breakpoints": true
     }
   ]
 }

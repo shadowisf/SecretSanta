@@ -7,7 +7,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import type { LookColors, RoundStatus } from "@santa/shared";
+import type { LookColors, LookTouches, RoundStatus } from "@santa/shared";
 
 export const people = sqliteTable("people", {
   id: text("id").primaryKey(),
@@ -98,8 +98,15 @@ export const looks = sqliteTable("looks", {
   card: text("card").notNull().default("tag"),
   /** The list-item marker (see BULLET_STYLES). */
   bullet: text("bullet").notNull().default("button"),
-  /** Handmade touches: tilted cards and tape, dashed stitching (off = straight, clean edges). */
-  handmade: integer("handmade", { mode: "boolean" }).notNull().default(true),
+  /** Decorative touches, each on or off (JSON; see LOOK_TOUCHES). */
+  touches: text("touches", { mode: "json" })
+    .$type<LookTouches>()
+    .notNull()
+    .default({ tilt: true, giftTilt: true, tape: true, seam: true, dashed: true }),
+  /** Gift ideas under the reveal: heading, intro line, and the list (JSON). */
+  ideasTitle: text("ideas_title").notNull().default("Gift ideas"),
+  ideasIntro: text("ideas_intro").notNull().default("A few ideas to get you started:"),
+  ideas: text("ideas", { mode: "json" }).$type<string[]>().notNull().default([]),
   createdAt: integer("created_at").notNull(),
 });
 

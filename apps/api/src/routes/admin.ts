@@ -292,6 +292,20 @@ adminRoutes.post("/rounds/:id/redraw", async (c) => {
   return c.json(body);
 });
 
+// Back to draft: an ongoing round's pairings are deleted and links show "coming soon" again, with
+// joining and skipping open. Everyone's joining/skipping answers are kept, so it can simply be
+// drawn again (with any changes) later.
+adminRoutes.post("/rounds/:id/undraw", async (c) => {
+  const db = c.var.db;
+  const round = await getRoundOr404(db, c.req.param("id"));
+  if (round.status !== "drawn") fail(409, "Only an ongoing round can go back to draft.");
+  await db.batch([
+    db.delete(assignments).where(eq(assignments.roundId, round.id)),
+    db.update(rounds).set({ status: "draft" }).where(eq(rounds.id, round.id)),
+  ]);
+  return c.json({ round: await getAdminRound(db, round.id) });
+});
+
 adminRoutes.post("/rounds/:id/close", async (c) => {
   const db = c.var.db;
   const round = await getRoundOr404(db, c.req.param("id"));

@@ -29,17 +29,6 @@ export const PERSON_COLORS = [
   "#B5577E",
 ] as const;
 
-export const DIY_GIFT_IDEAS = [
-  "Hand-painted mug",
-  "Knitted coaster set",
-  "Pressed-flower bookmark",
-  "Homemade candle",
-  "Photo zine of the office",
-  "Embroidered keychain",
-  "Jar of homemade cookies",
-  "Hand-bound mini notebook",
-] as const;
-
 /** Every round is shown as "Secret Santa: <label>", e.g. "Secret Santa: December 2026". */
 export const ROUND_NAME_PREFIX = "Secret Santa";
 

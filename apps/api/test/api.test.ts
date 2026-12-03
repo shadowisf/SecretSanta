@@ -548,6 +548,39 @@ describe("a full round", () => {
     await json(mark(ana.id, false), 409); // only while ongoing
   });
 
+  it("turns an ongoing round back into a draft", async () => {
+    const cookie = await login();
+    const ps = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee"]);
+    const round = await createRound(cookie, ps);
+    const undraw = () => call(`/santa/admin/rounds/${round.id}/undraw`, { method: "POST", cookie });
+
+    await json(undraw(), 409); // still a draft: nothing to undo
+    await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }));
+    await pick(ps[0]!.token);
+
+    const { round: back } = await json<{ round: AdminRound }>(undraw());
+    expect(back).toMatchObject({ status: "draft", joiningCount: 4, pickedCount: 0 });
+    expect(await assignmentsFor(cookie, round.id)).toHaveLength(0);
+    // Links show coming soon again, with answers kept and changeable.
+    expect(await me(ps[0]!.token)).toMatchObject({
+      round: { status: "draft" },
+      rsvp: "joining",
+      canRsvp: true,
+      hasPicked: false,
+      receiver: null,
+    });
+    await json(rsvp(ps[3]!.token, false));
+
+    // And it can be drawn again, with the new answers.
+    const { round: redrawn } = await json<DrawResponse>(
+      call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }),
+    );
+    expect(redrawn).toMatchObject({ status: "drawn", participantCount: 3 });
+
+    await json(call(`/santa/admin/rounds/${round.id}/close`, { method: "POST", cookie }));
+    await json(undraw(), 409); // past rounds stay past
+  });
+
   it("never hands out the same name twice when everyone picks at once", async () => {
     const cookie = await login();
     const names = ["Ana", "Ben", "Cy", "Dee", "Eve", "Fay", "Gus", "Hal"];
@@ -728,6 +761,16 @@ describe("a full round", () => {
     const seeded = await list();
     expect(seeded.map((l) => l.id)).toContain("default");
     expect(seeded).toHaveLength(9);
+    // Each starting theme has its own gift ideas; only DIY with Love is about making things.
+    expect(seeded.find((l) => l.id === "diy")).toMatchObject({ ideasTitle: "Make it by hand" });
+    expect(seeded.find((l) => l.id === "golden")!.ideas).toContain("Gold-foil chocolates");
+    expect(seeded.every((l) => l.ideas.length >= 3)).toBe(true);
+    // Decorative touches carried over: crafty themes have them all, clean ones none.
+    expect(seeded.find((l) => l.id === "diy")).toMatchObject({
+      name: "DIY with Love (Christmas)",
+      touches: { tilt: true, giftTilt: true, tape: true, seam: true, dashed: true },
+    });
+    expect(Object.values(seeded.find((l) => l.id === "default")!.touches)).not.toContain(true);
 
     const body = {
       name: "Peppermint Party",
@@ -749,7 +792,20 @@ describe("a full round", () => {
       call("/santa/admin/looks", { method: "POST", body, cookie }),
       201,
     );
-    expect(look).toMatchObject({ name: "Peppermint Party", object: "jar" });
+    expect(look).toMatchObject({
+      name: "Peppermint Party",
+      object: "jar",
+      ideasTitle: "Gift ideas",
+    });
+    expect(look.ideas.length).toBeGreaterThanOrEqual(3); // defaults when none are given
+    await json(
+      call("/santa/admin/looks", {
+        method: "POST",
+        body: { ...body, ideas: ["Just one"] },
+        cookie,
+      }),
+      400,
+    );
     await json(
       call("/santa/admin/looks", { method: "POST", body: { ...body, object: "rocket" }, cookie }),
       400,
@@ -763,6 +819,25 @@ describe("a full round", () => {
       }),
     );
     expect(edited.name).toBe("Peppermint");
+    // Touches switch on and off one by one.
+    const { look: touched } = await json<{ look: Look }>(
+      call(`/santa/admin/looks/${look.id}`, {
+        method: "PATCH",
+        body: {
+          ...body,
+          name: "Peppermint",
+          touches: { tilt: false, giftTilt: true, tape: false, seam: true, dashed: false },
+        },
+        cookie,
+      }),
+    );
+    expect(touched.touches).toEqual({
+      tilt: false,
+      giftTilt: true,
+      tape: false,
+      seam: true,
+      dashed: false,
+    });
 
     // A round using it falls back to Default when it's deleted.
     const round = await json<{ round: AdminRound }>(

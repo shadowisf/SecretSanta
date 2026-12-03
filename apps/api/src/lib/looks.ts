@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { DEFAULT_LOOK_ID, type Look } from "@santa/shared";
+import { DEFAULT_GIFT_IDEAS, DEFAULT_LOOK_ID, type Look } from "@santa/shared";
 import { looks } from "../db/schema";
 import type { Db } from "../env";
 
@@ -17,7 +17,10 @@ export function toLook(row: LookRow): Look {
     patterns: row.patterns as Look["patterns"],
     card: row.card as Look["card"],
     bullet: row.bullet as Look["bullet"],
-    handmade: row.handmade,
+    touches: row.touches,
+    ideasTitle: row.ideasTitle,
+    ideasIntro: row.ideasIntro,
+    ideas: row.ideas.length >= 3 ? row.ideas : DEFAULT_GIFT_IDEAS.ideas,
   };
 }
 

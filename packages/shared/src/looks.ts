@@ -96,6 +96,69 @@ export const lookColorsSchema = z.object({
 });
 export type LookColors = z.infer<typeof lookColorsSchema>;
 
+/** Decorative touches a look can switch on or off, one by one. */
+export const LOOK_TOUCHES = [
+  {
+    key: "tilt",
+    name: "Tilted cards and labels",
+    hint: "Cards and tape labels sit at slight angles.",
+  },
+  {
+    key: "giftTilt",
+    name: "Gifts at casual angles",
+    hint: "Gifts on the table sit a little askew.",
+  },
+  { key: "tape", name: "Washi tape", hint: "Strips of tape hold the cards down." },
+  {
+    key: "seam",
+    name: "Stitched seam",
+    hint: "A dashed stitch runs just inside each card's edge.",
+  },
+  {
+    key: "dashed",
+    name: "Dashed borders",
+    hint: "Boxes and dividers are dashed instead of solid.",
+  },
+] as const;
+export type LookTouch = (typeof LOOK_TOUCHES)[number]["key"];
+
+export const lookTouchesSchema = z.object({
+  tilt: z.boolean(),
+  giftTilt: z.boolean(),
+  tape: z.boolean(),
+  seam: z.boolean(),
+  dashed: z.boolean(),
+});
+export type LookTouches = z.infer<typeof lookTouchesSchema>;
+export const ALL_TOUCHES: LookTouches = {
+  tilt: true,
+  giftTilt: true,
+  tape: true,
+  seam: true,
+  dashed: true,
+};
+export const NO_TOUCHES: LookTouches = {
+  tilt: false,
+  giftTilt: false,
+  tape: false,
+  seam: false,
+  dashed: false,
+};
+
+/** Gift ideas shown under the reveal when a look doesn't set its own. */
+export const DEFAULT_GIFT_IDEAS = {
+  ideasTitle: "Gift ideas",
+  ideasIntro: "A few ideas to get you started:",
+  ideas: [
+    "Favorite snacks bundle",
+    "Cozy pair of socks",
+    "Scented candle",
+    "Little desk plant",
+    "Fancy hot chocolate",
+    "Notebook and a nice pen",
+  ],
+};
+
 /** Creating or editing a look. */
 export const lookInputSchema = z.object({
   name: z.string().trim().min(1, "Give the theme a name").max(40),
@@ -109,8 +172,21 @@ export const lookInputSchema = z.object({
   bullet: z
     .enum(BULLET_STYLES.map((b) => b.key) as [BulletStyle, ...BulletStyle[]])
     .default("button"),
-  /** Handmade touches: tilted cards and tape labels, dashed stitching. Off = straight, clean edges. */
-  handmade: z.boolean().default(true),
+  /** Decorative touches, each switched on or off (see LOOK_TOUCHES). */
+  touches: lookTouchesSchema.default(ALL_TOUCHES),
+  /** The gift ideas under the reveal: a heading, a line under it, and the ideas (3 are shown). */
+  ideasTitle: z
+    .string()
+    .trim()
+    .min(1, "Give the ideas a heading")
+    .max(40)
+    .default(DEFAULT_GIFT_IDEAS.ideasTitle),
+  ideasIntro: z.string().trim().max(100).default(DEFAULT_GIFT_IDEAS.ideasIntro),
+  ideas: z
+    .array(z.string().trim().min(1).max(60))
+    .min(3, "Add at least 3 gift ideas")
+    .max(30)
+    .default(DEFAULT_GIFT_IDEAS.ideas),
 });
 export type LookInput = z.input<typeof lookInputSchema>;
 
@@ -138,5 +214,6 @@ export const FALLBACK_LOOK: Look = {
   patterns: "mixed",
   card: "card",
   bullet: "dot",
-  handmade: false,
+  touches: NO_TOUCHES,
+  ...DEFAULT_GIFT_IDEAS,
 };
