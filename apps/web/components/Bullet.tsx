@@ -127,6 +127,93 @@ export function Bullet({
           <circle cx="12" cy="13" r="2.6" style={fill} />
         </svg>
       );
+    case "crescent":
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <path d="M15.5 3.5a8.5 8.5 0 1 0 5 15.4A7 7 0 0 1 15.5 3.5z" style={fill} />
+          <path
+            d="m18 6 .7 1.6 1.7.2-1.3 1.1.4 1.7-1.5-.9-1.5.9.4-1.7-1.3-1.1 1.7-.2z"
+            style={{ fill: "var(--color-mustard)" }}
+          />
+        </svg>
+      );
+    case "diya":
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <path
+            d="M12 3c1.8 2.4 2.2 4.2 1.2 5.5-.6.8-1.8.8-2.4 0-1-1.3-.6-3.1 1.2-5.5z"
+            style={{ fill: "var(--color-mustard)" }}
+          />
+          <path d="M3 12h18c-.6 4.4-4.4 7.5-9 7.5S3.6 16.4 3 12z" style={fill} />
+          <path
+            d="M6 15h12"
+            fill="none"
+            stroke="rgb(255 255 255 / .45)"
+            strokeWidth="1.2"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+    case "coin":
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <circle cx="12" cy="12" r="9" style={fill} />
+          <circle
+            cx="12"
+            cy="12"
+            r="6.8"
+            fill="none"
+            stroke="rgb(255 255 255 / .4)"
+            strokeWidth="1"
+          />
+          <rect x="9.6" y="9.6" width="4.8" height="4.8" rx=".6" fill="rgb(0 0 0 / .3)" />
+        </svg>
+      );
+    case "pumpkin":
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <path
+            d="M12.5 5.5c.3-1.5 1.2-2.5 2.6-2.8"
+            fill="none"
+            style={{ stroke: "var(--color-pine)" }}
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+          <ellipse cx="12" cy="13.5" rx="9" ry="7.5" style={fill} />
+          <path
+            d="M12 6.5v14M8 7.5c-1.6 3.5-1.6 8.5 0 12M16 7.5c1.6 3.5 1.6 8.5 0 12"
+            fill="none"
+            stroke="rgb(0 0 0 / .2)"
+            strokeWidth="1.2"
+          />
+        </svg>
+      );
+    case "balloon":
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <ellipse cx="12" cy="9.5" rx="6.5" ry="7.5" style={fill} />
+          <path d="M11 17h2l-1 1.6z" style={fill} />
+          <path
+            d="M12 18.5c-1.5 1.5 1.5 2.5 0 4"
+            fill="none"
+            stroke="rgb(0 0 0 / .35)"
+            strokeWidth="1"
+            strokeLinecap="round"
+          />
+          <ellipse cx="9.5" cy="6.8" rx="1.4" ry="2.2" fill="rgb(255 255 255 / .45)" />
+        </svg>
+      );
+    case "firework":
+      return (
+        <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+          <g style={stroke} strokeWidth="2" strokeLinecap="round">
+            {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
+              <path key={a} d="M12 5.5V2.5" transform={`rotate(${a} 12 12)`} />
+            ))}
+          </g>
+          <circle cx="12" cy="12" r="2.6" style={{ fill: "var(--color-mustard)" }} />
+        </svg>
+      );
     default:
       return (
         <svg viewBox="0 0 24 24" className={className} aria-hidden="true">

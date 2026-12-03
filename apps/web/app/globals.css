@@ -178,6 +178,9 @@ dialog.modal[data-closing]::backdrop {
   --ground-shadow: rgb(59 47 42 / 0.25);
   /* The color (as "r g b") of drop shadows on cards, toasts and labels. */
   --shadow-tint: 59 47 42;
+  /* Gift papers in the card and page colors (lighter on dark looks; see lib/look.ts). */
+  --color-paper-light: var(--color-cream);
+  --color-paper-mid: var(--color-kraft-dark);
   --stitch: solid;
   --card-stitch: none;
 }

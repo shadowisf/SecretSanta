@@ -50,6 +50,14 @@ const planks = (c: string) =>
 /** Scattered stars of two sizes. */
 const stars = (c: string) =>
   `radial-gradient(${c} 12%, transparent 14%) 0 0/22px 22px, radial-gradient(${c} 7%, transparent 9%) 11px 7px/22px 22px, radial-gradient(${c} 5%, transparent 7%) 5px 15px/22px 22px`;
+/** Tiled diamonds, like patterned tiles. */
+const tiles = (c: string) =>
+  `repeating-conic-gradient(from 45deg, ${c} 0 25%, transparent 0 50%) 0 0/16px 16px`;
+/** Little hearts (a fixed soft white, so they show on any paper). */
+const hearts = () => heart("#ffffff");
+/** Party confetti in the look's own colors. */
+const confetti = () =>
+  "radial-gradient(var(--color-berry) 16%, transparent 18%) 0 0/20px 20px, radial-gradient(var(--color-pine) 16%, transparent 18%) 10px 6px/20px 20px, radial-gradient(var(--color-mustard) 16%, transparent 18%) 4px 13px/20px 20px, radial-gradient(var(--color-cream) 14%, transparent 16%) 15px 15px/20px 20px";
 type Pattern = (color: string) => string;
 
 const token = (name: string) => `var(--color-${name})`;
@@ -64,9 +72,9 @@ const ROLES: readonly [paper: string, ink: [string, number], ribbon: string][] =
   ["berry", ["cream", 90], "mustard"],
   ["pine", ["cream", 40], "berry"],
   ["mustard", ["berry", 70], "pine"],
-  ["cream", ["berry", 40], "pine"],
-  ["kraft-dark", ["cream", 70], "berry"],
-  ["cream", ["pine", 40], "berry"],
+  ["paper-light", ["berry", 40], "pine"],
+  ["paper-mid", ["cream", 70], "berry"],
+  ["paper-light", ["pine", 40], "berry"],
   ["berry", ["mustard", 60], "cream"],
   ["pine", ["mustard", 80], "cream"],
   ["mustard", ["pine", 45], "berry"],
@@ -83,6 +91,9 @@ const PATTERNS: Record<Exclude<PatternSet, "craft">, readonly Pattern[]> = {
   burlap: [burlap, burlap, stripes, burlap, burlap, plaid, burlap, dots, burlap],
   wood: [planks, planks, plaid, planks, planks, checks, planks, planks, plaid],
   stars: [stars, wide, stars, dots, stars, stripes, stars, snow, stars],
+  geometric: [tiles, stripes, tiles, dots, tiles, checks, tiles, wide, tiles],
+  hearts: [hearts, dots, hearts, stripes, hearts, wide, hearts, dots, hearts],
+  confetti: [confetti, stripes, confetti, dots, confetti, wide, confetti, plaid, confetti],
 };
 
 function papersFor(patterns: PatternSet): readonly Paper[] {
@@ -126,8 +137,8 @@ interface ObjectShape {
   lid: { className: string; style?: React.CSSProperties };
   /** Strokes that "untie" first (in the 100×100 viewBox), the thicker ones first. */
   ribbons: string[];
-  /** Where the knot sits. */
-  knot: [number, number];
+  /** Where the knot sits (none for gifts without a ribbon). */
+  knot?: [number, number];
   /** How many of `ribbons` are the thick bands (the rest are the bow). */
   bands: number;
   /**
@@ -270,8 +281,45 @@ const SHAPES: Record<Shape, ObjectShape> = {
     ribbons: ["M25 28 C 18 16, 32 12, 31 26", ...bow(46, 34)],
     knot: [46, 34],
     bands: 0,
-    // the stocking's open top, between its left edge and the leg's right side
-    mouth: "left-[23%] right-[36%]",
+    // Inside the stocking's open top (20.5%–66.4% across), with clear room on both sides so the
+    // card always reads as coming out of the stocking, never in front of its edge.
+    mouth: "left-[26%] right-[39%]",
+  },
+  pumpkin: {
+    // A round pumpkin; its top is cut out like a lid, stem and all.
+    body: { style: { borderRadius: "34% 34% 44% 44% / 22% 22% 50% 50%" } },
+    lid: {
+      className: "inset-x-[18%] top-[27%] h-[14%]",
+      style: { borderRadius: "50% 50% 18% 18% / 90% 90% 18% 18%" },
+    },
+    ribbons: ["M57 27 C 64 18, 74 22, 68 29"],
+    bands: 0,
+    mouth: "inset-x-[22%]",
+  },
+  bundle: {
+    // A furoshiki: a square of cloth folded softly around the gift and tied in a knot on top,
+    // its two ears sticking up. The knot is what comes undone.
+    body: { style: { borderRadius: "22% 22% 30% 30% / 16% 16% 26% 26%" } },
+    lid: {
+      // gathered cloth across the whole top, rising into the two ears of the knot
+      className: "inset-x-[8%] top-[13%] h-[28%] rounded-b-[10px]",
+      style: {
+        clipPath:
+          "polygon(0 76%, 18% 66%, 30% 22%, 42% 0, 46% 55%, 50% 50%, 54% 55%, 58% 0, 70% 22%, 82% 66%, 100% 76%, 100% 100%, 0 100%)",
+      },
+    },
+    ribbons: [],
+    bands: 0,
+  },
+  envelope: {
+    // An envelope: the flap folds down over the front and lifts off; a seal holds it shut.
+    body: { className: "rounded-md" },
+    lid: {
+      className: "inset-x-[9%] top-[36%] h-[24%]",
+      style: { clipPath: "polygon(0 0, 100% 0, 100% 22%, 50% 100%, 0 22%)" },
+    },
+    ribbons: [],
+    bands: 0,
   },
 };
 
@@ -301,6 +349,55 @@ function BodyDetails({ object, snowy }: { object: Shape; snowy: boolean }) {
         <span className="absolute right-0 bottom-0 h-[30%] w-[30%] rounded-tl-[60%] bg-[var(--color-cream)]/85" />
         <span className="absolute bottom-0 left-[14%] h-[18%] w-[22%] rounded-tr-[70%] bg-[var(--color-cream)]/85" />
       </>
+    );
+  }
+  if (object === "bundle") {
+    // soft folds of the cloth running down from the knot
+    return (
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className="absolute inset-0 h-full w-full"
+      >
+        <path
+          d="M38 0 C 30 40, 18 70, 6 96 M62 0 C 70 40, 82 70, 94 96 M50 4 C 49 40, 51 70, 50 98"
+          fill="none"
+          stroke="rgb(0 0 0 / .14)"
+          strokeWidth="2"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+    );
+  }
+  if (object === "pumpkin") {
+    // the ribs
+    return (
+      <>
+        {["left-[18%]", "left-[38%]", "right-[38%]", "right-[18%]"].map((pos) => (
+          <span
+            key={pos}
+            className={`absolute inset-y-[6%] ${pos} w-[3px] rounded-full bg-black/15`}
+          />
+        ))}
+      </>
+    );
+  }
+  if (object === "envelope") {
+    // the folds across the front
+    return (
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className="absolute inset-0 h-full w-full"
+      >
+        <path
+          d="M0 100 L50 52 L100 100"
+          fill="none"
+          stroke="rgb(0 0 0 / .18)"
+          strokeWidth="1.5"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
     );
   }
   if (object === "sack") {
@@ -369,6 +466,24 @@ function BodyDetails({ object, snowy }: { object: Shape; snowy: boolean }) {
 function LidDetails({ object, snowy }: { object: Shape; snowy: boolean }) {
   if (object === "crate") {
     return <span className="absolute inset-x-0 top-1/2 h-[2px] bg-black/20" />;
+  }
+  if (object === "bundle") {
+    // the knot itself, where the ears meet
+    return (
+      <span className="absolute top-[42%] left-1/2 h-[30%] w-[12%] -translate-x-1/2 rounded-[40%] bg-black/20" />
+    );
+  }
+  if (object === "pumpkin") {
+    // the stem
+    return (
+      <span className="absolute -top-[55%] left-[46%] h-[75%] w-[11%] -rotate-12 rounded-sm bg-[color-mix(in_srgb,var(--color-pine)_70%,#3b2a1b)]" />
+    );
+  }
+  if (object === "envelope") {
+    // the seal at the flap's point
+    return (
+      <span className="absolute bottom-[-6%] left-1/2 h-[34%] w-[11%] -translate-x-1/2 rounded-full bg-berry shadow-[0_1px_0_rgb(0_0_0/0.25)]" />
+    );
   }
   if (object === "stocking") {
     // fluffy, bumpy edge on the cuff
@@ -492,15 +607,17 @@ export function ParcelArt({ variant, opening = false, opened = false, mouthRef }
             />
           </g>
         ))}
-        <motion.circle
-          cx={shape.knot[0]}
-          cy={shape.knot[1]}
-          r={3.5}
-          style={{ fill: ribbon }}
-          initial={false}
-          animate={open ? { scale: 0, opacity: 0 } : { scale: 1, opacity: 1 }}
-          transition={t(0.3, 0.25)}
-        />
+        {shape.knot && (
+          <motion.circle
+            cx={shape.knot[0]}
+            cy={shape.knot[1]}
+            r={3.5}
+            style={{ fill: ribbon }}
+            initial={false}
+            animate={open ? { scale: 0, opacity: 0 } : { scale: 1, opacity: 1 }}
+            transition={t(0.3, 0.25)}
+          />
+        )}
       </svg>
     </div>
   );

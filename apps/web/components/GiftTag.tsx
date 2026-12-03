@@ -388,4 +388,30 @@ const CARDS: Record<CardStyle, (p: CardProps) => React.ReactNode> = {
       </div>
     </div>
   ),
+
+  /** A fortune slip: red rules, a red seal, and lucky numbers. */
+  fortune: ({ name }) => (
+    <div className={`relative bg-cream px-[7cqw] pt-[19cqw] pb-[9cqw] text-center ${SHADOW}`}>
+      <span
+        className="absolute inset-x-[3cqw] top-[3cqw] border-t-[0.6cqw] border-berry/70"
+        aria-hidden="true"
+      />
+      <span
+        className="absolute inset-x-[3cqw] bottom-[3cqw] border-t-[0.6cqw] border-berry/70"
+        aria-hidden="true"
+      />
+      {/* the seal */}
+      <span
+        className="absolute top-[6cqw] right-[6cqw] grid h-[11cqw] w-[11cqw] rotate-6 place-items-center rounded-[1.5cqw] bg-berry text-[4.5cqw] font-bold text-on-accent"
+        aria-hidden="true"
+      >
+        SS
+      </span>
+      <Label className="text-ink-soft">Your fortune: you're gifting</Label>
+      <Name name={name} />
+      <p className="mt-[3cqw] text-[3.8cqw] tracking-[0.15em] text-ink-soft uppercase">
+        Lucky numbers: 3, 8, 25
+      </p>
+    </div>
+  ),
 };
