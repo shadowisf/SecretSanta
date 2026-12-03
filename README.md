@@ -1,6 +1,6 @@
 # 🎁 Secret Santa
 
-A monthly office Secret Santa, running entirely on Cloudflare's free plan.
+A monthly Secret Santa, running entirely on Cloudflare's free plan.
 
 Everyone gets a **personal link**. They open it, pick a hand-wrapped parcel from the table, and a gift tag swings out with the name of the person they're gifting, with confetti. An admin screen manages people, runs the monthly draw and shows who got who, blurred until clicked so it's safe on a shared screen.
 

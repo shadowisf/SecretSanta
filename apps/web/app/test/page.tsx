@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { TestPlayground } from "@/components/participant/TestPlayground";
 
 export const metadata: Metadata = {
-  title: "Participant playground",
+  title: "Secret Santa: Test playground",
 };
 
 /**

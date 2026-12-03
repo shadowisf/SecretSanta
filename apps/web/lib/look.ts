@@ -24,6 +24,9 @@ const FONT_STACKS: Record<LookFont, string> = {
   playfair: 'var(--font-playfair), "Playfair Display", Georgia, serif',
 };
 
+/** The CSS font stack for one of the look fonts (also used to show each font in the editor). */
+export const fontStack = (font: LookFont) => FONT_STACKS[font];
+
 type Rgb = [number, number, number];
 const toRgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
 const toHex = (rgb: Rgb) =>
@@ -68,17 +71,24 @@ export function lookVariables(look: Look): Record<string, string> {
     // Softer text; kept a little stronger on dark pages, where it fades faster.
     "--color-ink-soft": mix(text, card, dark ? 0.32 : 0.4),
     "--color-on-accent": textOn(primary),
-    "--color-well": isDarkColor(card) ? mix(card, "#ffffff", 0.08) : mix(card, "#ffffff", 0.7),
+    // Panels inside cards (pills, tiles): a shade lighter than a dark or tinted card; on a
+    // white or near-white card there's no lighter to go, so a faint tint of the text instead.
+    "--color-well": isDarkColor(card)
+      ? mix(card, "#ffffff", 0.08)
+      : Math.min(...toRgb(card)) >= 240
+        ? mix(card, text, 0.1)
+        : mix(card, "#ffffff", 0.7),
     "--color-on-highlight": textOn(highlight),
     "--page-glow": dark ? "rgb(255 255 255 / 0.05)" : "rgb(255 255 255 / 0.4)",
     "--ground-shadow": dark ? "rgb(0 0 0 / 0.6)" : "rgb(59 47 42 / 0.25)",
     "--shadow-tint": dark ? "0 0 0" : "59 47 42",
     "--font-hand": FONT_STACKS[look.headingFont],
     "--font-body": FONT_STACKS[look.bodyFont],
-    "--tilt": look.handmade ? "1" : "0",
-    "--tape": look.handmade ? "block" : "none",
-    "--stitch": look.handmade ? "dashed" : "solid",
-    "--card-stitch": look.handmade ? "dashed" : "none",
+    // Decorative touches, each switched on or off by the look (see LOOK_TOUCHES).
+    "--tilt": look.touches.tilt ? "1" : "0",
+    "--tape": look.touches.tape ? "block" : "none",
+    "--stitch": look.touches.dashed ? "dashed" : "solid",
+    "--card-stitch": look.touches.seam ? "dashed" : "none",
     "color-scheme": dark ? "dark" : "light",
   };
 }

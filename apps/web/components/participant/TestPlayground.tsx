@@ -15,6 +15,7 @@ import { CheckIcon, EyeIcon, RefreshIcon, XIcon } from "../Icons";
 import { Modal } from "../admin/Modal";
 import { ParticipantClientProvider, type ParticipantClient } from "./client";
 import { Notice, ParticipantView } from "./ParticipantApp";
+import { Sep } from "../Sep";
 
 type Scenario = "pick" | "picked" | "coming-soon" | "not-in-draw" | "no-round" | "broken-link";
 
@@ -45,7 +46,7 @@ const DEFAULTS: Settings = {
   name: "Les",
   giftee: "Les",
   theme: "DIY with Love",
-  budget: "Up to AED 15",
+  budget: "Minimum of AED 15",
   parcels: 6,
   rsvp: null,
   canRsvp: true,
@@ -159,7 +160,9 @@ export function TestPlayground() {
 
       <div className="fixed right-4 bottom-4 z-40 flex flex-wrap items-center justify-end gap-2">
         <span className="rounded-lg bg-ink/80 px-3 py-1.5 text-xs font-bold text-cream">
-          Local test page · nothing is saved
+          Local test page
+          <Sep />
+          nothing is saved
         </span>
         <button type="button" className="btn-ghost bg-cream" onClick={() => setRun((n) => n + 1)}>
           <RefreshIcon />

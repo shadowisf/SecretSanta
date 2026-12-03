@@ -1,21 +1,15 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { DIY_GIFT_IDEAS, type PublicRound, type Receiver } from "@santa/shared";
+import { DEFAULT_GIFT_IDEAS, type PublicRound, type Receiver, formatDate } from "@santa/shared";
 import { Bullet } from "../Bullet";
 import { Heart, PaperCard } from "../Craft";
 
-export function formatExchangeDate(isoDate: string) {
-  const date = new Date(`${isoDate}T12:00:00`);
-  if (Number.isNaN(date.getTime())) return isoDate;
-  return date.toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long" });
-}
-
-/** Three gift ideas that stay the same for this giftee across reloads. */
-function ideasFor(name: string) {
+/** Three of the theme's gift ideas, the same ones for this giftee across reloads. */
+function ideasFor(name: string, list: readonly string[]) {
   let hash = 0;
   for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  const ideas = [...DIY_GIFT_IDEAS];
+  const ideas = [...list];
   const out: string[] = [];
   while (out.length < 3 && ideas.length) out.push(ideas.splice(hash % ideas.length, 1)[0]!);
   return out;
@@ -35,9 +29,9 @@ export function RoundDetails({
     ...(showTheme ? [["Theme", round.theme] as [string, string]] : []),
     ["Budget", round.budget || "Whatever feels right"],
     ...(showDrawDate && round.drawDate
-      ? [["Drawing day", formatExchangeDate(round.drawDate)] as [string, string]]
+      ? [["Drawing day", formatDate(round.drawDate)] as [string, string]]
       : []),
-    ["Exchange day", formatExchangeDate(round.exchangeDate)],
+    ["Exchange day", formatDate(round.exchangeDate)],
   ];
   return (
     <dl
@@ -65,9 +59,11 @@ interface Props {
   instant?: boolean;
 }
 
-/** Slides up after the reveal: the round details and a few DIY gift ideas. */
+/** Slides up after the reveal: the round details and a few gift ideas from the theme. */
 export function AfterCard({ round, receiver, delay = 0, instant = false }: Props) {
   const reduce = useReducedMotion();
+  // The round's theme picks the gift ideas (its own heading and list).
+  const ideas = round.look.ideas.length >= 3 ? round.look : DEFAULT_GIFT_IDEAS;
 
   return (
     <motion.div
@@ -83,15 +79,16 @@ export function AfterCard({ round, receiver, delay = 0, instant = false }: Props
 
         <hr className="my-6 border-t-2 [border-style:var(--stitch)] border-ink/15" />
 
-        <h2 className="font-hand text-center text-3xl font-bold">Make it by hand</h2>
-        <p className="mt-1 text-center text-sm text-ink-soft">
-          A few DIY ideas to get you started:
-        </p>
+        <h2 className="font-hand text-center text-3xl font-bold">{ideas.ideasTitle}</h2>
+        {ideas.ideasIntro && (
+          <p className="mt-1 text-center text-sm text-ink-soft">{ideas.ideasIntro}</p>
+        )}
         <ul className="mt-4 grid gap-3 sm:grid-cols-3">
-          {ideasFor(receiver.name).map((idea, i) => (
+          {ideasFor(receiver.name, ideas.ideas).map((idea, i) => (
             <li
               key={idea}
-              className="flex items-center gap-3 rounded-xl border-2 [border-style:var(--stitch)] border-ink/20 bg-well/50 px-4 py-3 font-semibold"
+              // Bullets sit level with the first line when an idea wraps.
+              className="flex items-start gap-3 rounded-xl border-2 [border-style:var(--stitch)] border-ink/20 bg-well/50 px-4 py-3 font-semibold"
             >
               <Bullet
                 color={["var(--color-berry)", "var(--color-pine)", "var(--color-mustard)"][i % 3]!}

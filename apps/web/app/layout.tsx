@@ -59,7 +59,7 @@ const fontVariables = [
 
 export const metadata: Metadata = {
   title: "Secret Santa",
-  description: "Our monthly office Secret Santa.",
+  description: "Our monthly Secret Santa.",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
   icons: { icon: "/favicon.svg" },

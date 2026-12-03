@@ -1,13 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { roundName, type MeResponse, type RsvpStatus } from "@santa/shared";
+import {
+  roundName,
+  type MeResponse,
+  type RsvpStatus,
+  dayInSentence,
+  isPastDay,
+  isToday,
+  onDay,
+} from "@santa/shared";
 import { errorMessage } from "@/lib/api";
 import { useWording } from "@/lib/wording";
 import { PaperCard, TapeLabel } from "../Craft";
 import { GiftIcon, MoonIcon, SparklesIcon } from "../Icons";
 import { ParcelArt } from "../ParcelArt";
-import { formatExchangeDate, RoundDetails } from "./AfterCard";
+import { RoundDetails } from "./AfterCard";
 import { useParticipantClient } from "./client";
 
 /**
@@ -22,7 +30,8 @@ export function ComingSoon({ me, token }: { me: MeResponse; token: string }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const drawDay = round.drawDate ? formatExchangeDate(round.drawDate) : null;
+  // The draw day, unless it has already passed without a draw (then it's just "soon").
+  const drawDate = round.drawDate && !isPastDay(round.drawDate) ? round.drawDate : null;
 
   async function answer(joining: boolean) {
     setSaving(true);
@@ -61,9 +70,9 @@ export function ComingSoon({ me, token }: { me: MeResponse; token: string }) {
           {round.theme}
         </p>
         <p className="mt-3 text-lg">
-          {drawDay ? (
+          {drawDate ? (
             <>
-              Names get drawn on <strong>{drawDay}</strong>.
+              Names get drawn <strong>{onDay(drawDate)}</strong>.
             </>
           ) : (
             "Names get drawn soon."
@@ -91,7 +100,14 @@ export function ComingSoon({ me, token }: { me: MeResponse; token: string }) {
             <h2 className="font-hand text-4xl font-bold">Are you in?</h2>
             <p className="mt-2 text-lg">
               Only people who join are in the draw
-              {drawDay ? <>, so let us know before {drawDay}</> : null}.
+              {drawDate ? (
+                isToday(drawDate) ? (
+                  <>, and names get drawn today, so let us know soon</>
+                ) : (
+                  <>, so let us know before {dayInSentence(drawDate)}</>
+                )
+              ) : null}
+              .
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <button
@@ -121,7 +137,7 @@ export function ComingSoon({ me, token }: { me: MeResponse; token: string }) {
               <SparklesIcon className="h-7 w-7" />
             </h2>
             <p className="mt-2 text-lg">
-              Come back to this same link {drawDay ? <>on {drawDay}</> : "after the draw"} to pick
+              Come back to this same link {drawDate ? onDay(drawDate) : "after the draw"} to pick
               your {words.noun}.
             </p>
             <button

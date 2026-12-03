@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { AdminApp } from "@/components/admin/AdminApp";
 
 export const metadata: Metadata = {
-  title: "Santa's workshop",
+  title: "Secret Santa: Organizer",
 };
 
 export default function AdminPage() {

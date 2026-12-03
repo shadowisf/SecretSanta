@@ -27,7 +27,7 @@ const DROP_SETTLE = 0.9;
 
 /** The crafting table of parcels. The chosen one lifts to the center, grows, then unwraps. */
 export function ParcelTable({ count, phase, chosen, onPick, mouthRef }: Props) {
-  const handmade = useCurrentLook()?.handmade ?? false;
+  const giftTilt = useCurrentLook()?.touches.giftTilt ?? false;
   const words = useWording();
   const reduce = useReducedMotion();
   // Parcels can't be picked (or wiggle) until the last one has landed.
@@ -47,8 +47,8 @@ export function ParcelTable({ count, phase, chosen, onPick, mouthRef }: Props) {
           aria-label={`${words.plural[0]!.toUpperCase()}${words.plural.slice(1)} on the table`}
         >
           {Array.from({ length: count }, (_, i) => {
-            // Parcels sit at casual angles in looks with handmade touches, straight otherwise.
-            const tilt = handmade ? TILTS[i % TILTS.length]! : 0;
+            // Gifts sit at casual angles if the look has that touch on, straight otherwise.
+            const tilt = giftTilt ? TILTS[i % TILTS.length]! : 0;
             return (
               <li key={i} className="relative aspect-square">
                 <AnimatePresence>

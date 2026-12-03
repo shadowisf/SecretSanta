@@ -106,7 +106,7 @@ function ParticipantScreen({ me, token }: { me: MeResponse; token: string }) {
     return (
       <Notice
         title={`Hi ${me.person.name}!`}
-        body="The next Secret Santa round is coming soon. When the organizer draws names, your gift will be waiting right here — same link."
+        body="The next Secret Santa round is coming soon. When the organizer draws names, your gift will be waiting right here, on this same link."
         sleeping
       />
     );

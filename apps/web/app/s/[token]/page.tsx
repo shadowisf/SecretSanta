@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ParticipantApp } from "@/components/participant/ParticipantApp";
 
 export const metadata: Metadata = {
-  title: "Your Secret Santa parcel",
+  title: "Secret Santa: Your gift",
 };
 
 export default async function ParticipantPage({ params }: { params: Promise<{ token: string }> }) {

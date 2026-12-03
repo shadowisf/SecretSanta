@@ -15,7 +15,7 @@
   /* Text on the accent colors (berry/pine buttons, badges, toasts). */
   --color-on-accent: #ffffff;
   /* The light wells inside cards (detail tiles, inputs, list rows). */
-  --color-well: #f8f6f2;
+  --color-well: #e9e8e8;
   /* Text on the highlight color (mustard tape labels): stays dark in every look. */
   --color-on-highlight: #24211e;
 
