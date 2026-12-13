@@ -10,6 +10,8 @@ Organizers get an admin screen to manage people, start and schedule rounds, desi
 - **Admin:** https://secret-santa.furchild.workers.dev/admin
 - **API:** https://santa-api.furchild.workers.dev
 
+<br>
+
 ## How it works
 
 ### For participants
@@ -72,6 +74,8 @@ Someone who never answered can join after the draw. They're fitted into the loop
 - The **Super Admin** (username `santa`) sees and manages everything.
 - **Admins** each run one group and only see its people, rounds and photos. Their workshop is titled with their name ("Mia's Workshop").
 - The Super Admin decides what admins may do (add, edit or delete people and rounds, draw names, see matches, see photos, manage or delete themes) and what participants may do (join late, share photos, see the gallery, see gift ideas).
+
+<br>
 
 ## Tech stack
 
@@ -157,6 +161,8 @@ All routes live under `/santa`.
 - **Photos:** checked by their actual file contents (JPEG, PNG or WebP), limited to 900 KB, and only shown to people in the same group from the exchange day on.
 - Public routes never reveal anyone else's pairing.
 
+<br>
+
 ## Running it locally
 
 Requires **Node 22+**.
@@ -198,6 +204,8 @@ npm run db:migrate:local
 
 SQLite can't add a required column to a table that has rows, so add it as nullable, fill it in with an `UPDATE` in the same migration, and check the migration never overwrites existing data before running it remotely.
 
+<br>
+
 ## Deploying
 
 One-time setup:
@@ -218,6 +226,8 @@ npm run deploy              # deploys the API first, then the web app (it binds 
 If a release adds data the current site can't display yet (a new theme style, for example), deploy the site before migrating.
 
 > `compatibility_date` is set to `2026-11-30` in both `wrangler.jsonc` files, because the local runtime doesn't support newer dates yet. Raise it once local dev supports a newer date.
+
+<br>
 
 ## Running a month
 
