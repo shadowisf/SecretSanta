@@ -9,8 +9,34 @@ import {
 } from "drizzle-orm/sqlite-core";
 import type { LookColors, LookTouches, RoundStatus } from "@santa/shared";
 
+/**
+ * Groups (e.g. Furchild, a coworker's group): each has its own people, rounds, links, gift
+ * photos and custom themes, and never sees another's. The Super Admin manages all of them.
+ */
+export const groups = sqliteTable("groups", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
+
+/**
+ * Admins of one group each. They sign in with their own password (the Super Admin uses
+ * ADMIN_PASSWORD). Only a keyed hash of the password is stored (see lib/admins.ts).
+ */
+export const admins = sqliteTable("admins", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  groupId: text("group_id")
+    .notNull()
+    .references(() => groups.id),
+  passwordKey: text("password_key").notNull().unique(),
+  createdAt: integer("created_at").notNull(),
+});
+
 export const people = sqliteTable("people", {
   id: text("id").primaryKey(),
+  /** Which group they belong to (always set explicitly; there's no default). */
+  groupId: text("group_id").notNull(),
   name: text("name").notNull(),
   token: text("token").notNull().unique(),
   color: text("color"),
@@ -22,6 +48,8 @@ export const rounds = sqliteTable(
   "rounds",
   {
     id: text("id").primaryKey(),
+    /** Which group runs it (always set explicitly; there's no default). */
+    groupId: text("group_id").notNull(),
     label: text("label").notNull(),
     theme: text("theme").notNull(),
     budget: text("budget").notNull().default(""),
@@ -34,9 +62,9 @@ export const rounds = sqliteTable(
     createdAt: integer("created_at").notNull(),
   },
   (t) => [
-    // Only one round may be in `drawn` status at a time.
+    // Only one round per group may be in `drawn` status at a time.
     uniqueIndex("rounds_one_drawn")
-      .on(t.status)
+      .on(t.groupId, t.status)
       .where(sql`status = 'drawn'`),
   ],
 );
@@ -83,9 +111,35 @@ export const rsvps = sqliteTable(
   (t) => [primaryKey({ columns: [t.roundId, t.personId] }), index("rsvps_person").on(t.personId)],
 );
 
+/**
+ * A photo of the gift someone prepared for their giftee, one per person per round. Shared with
+ * everyone from the exchange day on (see GET /me/:token/gallery). Stored as base64 JPEG/WebP,
+ * shrunk in the browser first (about 100–300 KB).
+ */
+export const giftPhotos = sqliteTable(
+  "gift_photos",
+  {
+    roundId: text("round_id")
+      .notNull()
+      .references(() => rounds.id, { onDelete: "cascade" }),
+    giverId: text("giver_id")
+      .notNull()
+      .references(() => people.id),
+    mime: text("mime").notNull(),
+    data: text("data").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.roundId, t.giverId] })],
+);
+
 /** Visual themes the organizer manages in the Theme tab. Rounds point at one by id. */
 export const looks = sqliteTable("looks", {
   id: text("id").primaryKey(),
+  /** The group a custom theme belongs to; null for the shared starting themes. */
+  groupId: text("group_id"),
+  /** Who made it: "Santa" (the Super Admin, and every theme from before authors existed) or the
+   * admin's name. */
+  author: text("author").notNull(),
   name: text("name").notNull(),
   blurb: text("blurb").notNull().default(""),
   /** The six base colors (JSON); the web app derives the rest. */

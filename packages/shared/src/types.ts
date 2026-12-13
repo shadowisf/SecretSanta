@@ -53,6 +53,22 @@ export interface MeResponse {
    * straight to picking (only while someone else is still waiting to pick).
    */
   canJoinLate: boolean;
+  /** Whether they've shared a photo of the gift they prepared (for the current round). */
+  hasPhoto: boolean;
+}
+
+/**
+ * GET /santa/me/:token/gallery: everyone's gift photos, shown from the exchange day on (the round
+ * on its exchange day, or else the latest past round). Each photo is served from `photo`.
+ */
+export interface GalleryResponse {
+  round: { label: string; status: "exchange" | "closed" } | null;
+  items: {
+    giver: { name: string; color: string | null };
+    receiver: { name: string; color: string | null };
+    /** Path (under /api/santa) to the photo. */
+    photo: string;
+  }[];
 }
 
 export type RsvpStatus = "joining" | "skipping";
@@ -89,6 +105,8 @@ export interface PickResponse {
 
 export interface AdminPerson {
   id: string;
+  /** The group they belong to. */
+  groupId: string;
   name: string;
   token: string;
   color: string | null;
@@ -98,6 +116,8 @@ export interface AdminPerson {
 
 export interface AdminRound {
   id: string;
+  /** The group running it. */
+  groupId: string;
   label: string;
   theme: string;
   budget: string;
@@ -121,6 +141,8 @@ export interface AdminAssignment {
   pickedAt: number | null;
   /** Marked for a redraw: their link shows the parcel table again until they pick once more. */
   redrawMarked: boolean;
+  /** They've shared a photo of their gift (see GET /admin/rounds/:id/photos/:personId). */
+  hasPhoto: boolean;
 }
 
 /** POST /santa/admin/rounds/:id/draw and /redraw */
@@ -135,6 +157,27 @@ export interface SessionResponse {
   ok: true;
   /** True on the local dev server when .dev.vars sets DEV_AUTO_LOGIN=true (no password needed). */
   devAutoLogin: boolean;
+  /** "super" sees and manages every group; "admin" only their own. */
+  role: "super" | "admin";
+  /** "Super Admin", or the admin's name. */
+  name: string;
+  /** The admin's group (null for the Super Admin, who has them all). */
+  groupId: string | null;
+  /** The groups this person can see (all of them for the Super Admin). */
+  groups: Group[];
+}
+
+export interface Group {
+  id: string;
+  name: string;
+}
+
+/** GET /santa/admin/admins (Super Admin only). Passwords are never sent back. */
+export interface AdminAccount {
+  id: string;
+  name: string;
+  groupId: string;
+  createdAt: number;
 }
 
 /** GET /santa/admin/people/:id: one person's page in the admin dashboard. */

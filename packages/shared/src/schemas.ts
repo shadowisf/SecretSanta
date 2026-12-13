@@ -7,9 +7,13 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Password is required").max(200),
 });
 
+/** Which group something is created in (Super Admin only; admins always use their own). */
+const groupId = z.string().trim().min(1).max(60);
+
 export const createPersonSchema = z.object({
   name,
   color: color.optional(),
+  groupId: groupId.optional(),
 });
 
 export const updatePersonSchema = z
@@ -27,6 +31,7 @@ export const createRoundSchema = z
     budget: z.string().trim().max(80).default(""),
     drawDate: z.iso.date("Drawing day must be a date (YYYY-MM-DD)"),
     exchangeDate: z.iso.date("Exchange date must be a date (YYYY-MM-DD)"),
+    groupId: groupId.optional(),
     look: z.string().min(1).max(60).default("default"),
   })
   // ISO dates compare correctly as strings.
@@ -57,6 +62,28 @@ export const rsvpSchema = z.object({ joining: z.boolean() });
 
 /** Marks (or unmarks) one person for a redraw in a round. */
 export const redrawMarkSchema = z.object({ marked: z.boolean() });
+
+const adminPassword = z
+  .string()
+  .min(8, "Passwords need at least 8 characters")
+  .max(200, "That password is too long");
+
+export const createGroupSchema = z.object({
+  name: z.string().trim().min(1, "Give the group a name").max(60),
+});
+
+export const createAdminSchema = z.object({
+  name: z.string().trim().min(1, "Give the admin a name").max(60),
+  groupId,
+  password: adminPassword,
+});
+
+export const updateAdminSchema = z
+  .object({
+    name: z.string().trim().min(1).max(60).optional(),
+    password: adminPassword.optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type CreatePersonInput = z.infer<typeof createPersonSchema>;

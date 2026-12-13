@@ -1,6 +1,6 @@
 import { and, desc, eq, getTableColumns, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import { DrawError, drawPairs, type AdminRound } from "@santa/shared";
-import { assignments, people, rounds, rsvps } from "../db/schema";
+import { assignments, giftPhotos, people, rounds, rsvps } from "../db/schema";
 import type { Db } from "../env";
 import { newId } from "./crypto";
 import { fail } from "./http";
@@ -20,11 +20,13 @@ const roundWithCounts = {
   pickedCount: sql<number>`count(${assignments.pickedAt})`.mapWith(Number),
 };
 
-export async function listRounds(db: Db): Promise<AdminRound[]> {
+/** Every round, or one group's (null = all groups, for the Super Admin). */
+export async function listRounds(db: Db, groupId: string | null): Promise<AdminRound[]> {
   return db
     .select(roundWithCounts)
     .from(rounds)
     .leftJoin(assignments, eq(assignments.roundId, rounds.id))
+    .where(groupId ? eq(rounds.groupId, groupId) : undefined)
     .groupBy(rounds.id)
     .orderBy(desc(rounds.createdAt));
 }
@@ -47,22 +49,27 @@ export async function getRoundOr404(db: Db, id: string): Promise<RoundRow> {
   return round;
 }
 
-/** The round that is still being set up or played (draft or drawn), if any. */
-export function getOpenRound(db: Db) {
+/** A group's round that is still being set up or played (not past), if any. */
+export function getOpenRound(db: Db, groupId: string) {
   return db
     .select()
     .from(rounds)
-    .where(inArray(rounds.status, ["draft", "scheduled", "drawn", "exchange"]))
+    .where(
+      and(
+        eq(rounds.groupId, groupId),
+        inArray(rounds.status, ["draft", "scheduled", "drawn", "exchange"]),
+      ),
+    )
     .orderBy(desc(rounds.createdAt))
     .get();
 }
 
-/** The round participants can currently pick in. */
-export function getDrawnRound(db: Db) {
+/** The group's round its participants can currently pick in. */
+export function getDrawnRound(db: Db, groupId: string) {
   return db
     .select()
     .from(rounds)
-    .where(inArray(rounds.status, ["drawn", "exchange"]))
+    .where(and(eq(rounds.groupId, groupId), inArray(rounds.status, ["drawn", "exchange"])))
     .get();
 }
 
@@ -74,6 +81,7 @@ async function previousPairs(db: Db, round: RoundRow) {
     .where(
       and(
         ne(rounds.id, round.id),
+        eq(rounds.groupId, round.groupId),
         lt(rounds.createdAt, round.createdAt),
         inArray(rounds.status, ["drawn", "exchange", "closed"]),
       ),
@@ -103,7 +111,10 @@ export async function performDraw(
     .select({ id: people.id })
     .from(people)
     .innerJoin(rsvps, and(eq(rsvps.personId, people.id), eq(rsvps.roundId, round.id)))
-    .where(and(eq(people.active, true), eq(rsvps.joining, true)));
+    // Only the round's own group: people are never matched with someone from another group.
+    .where(
+      and(eq(people.active, true), eq(rsvps.joining, true), eq(people.groupId, round.groupId)),
+    );
 
   let result;
   try {
@@ -129,6 +140,9 @@ export async function performDraw(
 
   try {
     await db.batch([
+      // New pairings: photos of gifts for the old giftees no longer fit (there are none unless
+      // someone had already picked).
+      db.delete(giftPhotos).where(force ? eq(giftPhotos.roundId, round.id) : sql`0`),
       db
         .delete(assignments)
         .where(

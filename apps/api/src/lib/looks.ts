@@ -21,9 +21,12 @@ export function toLook(row: LookRow): Look {
     ideasTitle: row.ideasTitle,
     ideasIntro: row.ideasIntro,
     ideas: row.ideas.length >= 3 ? row.ideas : DEFAULT_GIFT_IDEAS.ideas,
+    groupId: row.groupId,
+    author: row.author ?? "Santa",
   };
 }
 
+/** Every theme: they're all visible to and usable by everyone, whoever made them. */
 export async function listLooks(db: Db): Promise<Look[]> {
   const rows = await db.select().from(looks).orderBy(asc(looks.createdAt));
   return rows.map(toLook);
@@ -38,6 +41,7 @@ export async function lookOrDefault(db: Db, id: string): Promise<Look> {
   return toLook(row);
 }
 
+/** Whether a theme exists (any group can use any theme). */
 export async function lookExists(db: Db, id: string): Promise<boolean> {
   return !!(await db.select({ id: looks.id }).from(looks).where(eq(looks.id, id)).get());
 }

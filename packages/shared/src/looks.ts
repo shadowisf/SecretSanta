@@ -221,9 +221,18 @@ export const lookInputSchema = z.object({
 });
 export type LookInput = z.input<typeof lookInputSchema>;
 
+/** Creating a theme: the Super Admin also picks its group, or null for a shared theme. */
+export const newLookSchema = lookInputSchema.extend({
+  groupId: z.string().trim().min(1).max(60).nullable().optional(),
+});
+
 /** A look as stored and served. */
 export interface Look extends z.infer<typeof lookInputSchema> {
   id: string;
+  /** The group a custom theme belongs to; null (or missing) for the shared starters. */
+  groupId?: string | null;
+  /** Who made it: "Santa" (the Super Admin) or the admin's name. */
+  author?: string;
 }
 
 /** The Default look as first seeded: a stand-in when no look could be loaded. */

@@ -1,8 +1,14 @@
-import { and, asc, count, desc, eq, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, ne, or } from "drizzle-orm";
+import type { Context } from "hono";
 import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import {
+  createAdminSchema,
+  createGroupSchema,
   createPersonSchema,
+  newLookSchema,
+  updateAdminSchema,
+  type AdminAccount,
   createRoundSchema,
   DEFAULT_LOOK_ID,
   lookInputSchema,
@@ -19,14 +25,33 @@ import {
   type DrawResponse,
   type SessionResponse,
 } from "@santa/shared";
-import { assignments, looks, people, rounds, rsvps } from "../db/schema";
+import {
+  admins,
+  assignments,
+  giftPhotos,
+  looks,
+  groups,
+  people,
+  rounds,
+  rsvps,
+} from "../db/schema";
 import type { AppEnv } from "../env";
 import { newId, randomToken, timingSafeEqualStrings } from "../lib/crypto";
 import { fail, parseJson } from "../lib/http";
 import { clearFailedLogins, isLoginBlocked, recordFailedLogin } from "../lib/rateLimit";
 import { listLooks, lookExists, toLook } from "../lib/looks";
+import { photoResponse } from "../lib/photos";
 import { getAdminRound, getOpenRound, getRoundOr404, listRounds, performDraw } from "../lib/rounds";
-import { devAutoLogin, endSession, requireAdmin, startSession } from "../lib/session";
+import { assertGroup, groupScope, requireSuper, targetGroup } from "../lib/access";
+import {
+  adminPasswordKey,
+  devAutoLogin,
+  endSession,
+  requireAdmin,
+  startSession,
+  SUPER_ADMIN,
+  type AdminIdentity,
+} from "../lib/session";
 
 export const adminRoutes = new Hono<AppEnv>();
 
@@ -44,12 +69,24 @@ adminRoutes.post("/login", async (c) => {
   const expected = c.env.ADMIN_PASSWORD;
   if (!expected) fail(500, "The server isn't configured yet (missing ADMIN_PASSWORD)");
 
-  if (!(await timingSafeEqualStrings(password, expected))) {
+  // The Super Admin's password is ADMIN_PASSWORD; each admin has their own (stored as a keyed hash).
+  let who: AdminIdentity | null = null;
+  if (await timingSafeEqualStrings(password, expected)) {
+    who = SUPER_ADMIN;
+  } else {
+    const admin = await db
+      .select()
+      .from(admins)
+      .where(eq(admins.passwordKey, await adminPasswordKey(c, password)))
+      .get();
+    if (admin) who = { role: "admin", adminId: admin.id, groupId: admin.groupId, name: admin.name };
+  }
+  if (!who) {
     await recordFailedLogin(db, ip, now);
     fail(401, "That password isn't right.");
   }
   await clearFailedLogins(db, ip);
-  await startSession(c);
+  await startSession(c, who);
   return c.json({ ok: true });
 });
 
@@ -62,14 +99,121 @@ adminRoutes.post("/logout", (c) => {
 
 adminRoutes.use("*", requireAdmin);
 
-adminRoutes.get("/session", (c) =>
-  c.json({ ok: true, devAutoLogin: devAutoLogin(c) } satisfies SessionResponse),
-);
+adminRoutes.get("/session", async (c) => {
+  const who = c.var.admin;
+  const visible = await c.var.db
+    .select({ id: groups.id, name: groups.name })
+    .from(groups)
+    .where(who.role === "admin" ? eq(groups.id, who.groupId!) : undefined)
+    .orderBy(asc(groups.createdAt));
+  return c.json({
+    ok: true,
+    devAutoLogin: devAutoLogin(c),
+    role: who.role,
+    name: who.name,
+    groupId: who.groupId,
+    groups: visible,
+  } satisfies SessionResponse);
+});
+
+// Groups and admin accounts (Super Admin only)
+
+adminRoutes.post("/groups", async (c) => {
+  requireSuper(c);
+  const { name } = await parseJson(c, createGroupSchema);
+  const id = newId();
+  await c.var.db.insert(groups).values({ id, name, createdAt: Date.now() });
+  return c.json({ group: { id, name } }, 201);
+});
+
+adminRoutes.patch("/groups/:id", async (c) => {
+  requireSuper(c);
+  const { name } = await parseJson(c, createGroupSchema);
+  const id = c.req.param("id");
+  await c.var.db.update(groups).set({ name }).where(eq(groups.id, id));
+  return c.json({ group: { id, name } });
+});
+
+const adminAccountColumns = {
+  id: admins.id,
+  name: admins.name,
+  groupId: admins.groupId,
+  createdAt: admins.createdAt,
+};
+
+adminRoutes.get("/admins", async (c) => {
+  requireSuper(c);
+  const list: AdminAccount[] = await c.var.db
+    .select(adminAccountColumns)
+    .from(admins)
+    .orderBy(asc(admins.createdAt));
+  return c.json({ admins: list });
+});
+
+/** Admin passwords must differ from the Super Admin's and from every other admin's. */
+async function passwordKeyFor(c: Context<AppEnv>, password: string) {
+  if (await timingSafeEqualStrings(password, c.env.ADMIN_PASSWORD ?? "")) {
+    fail(409, "That password is already in use. Pick a different one.");
+  }
+  return adminPasswordKey(c, password);
+}
+
+adminRoutes.post("/admins", async (c) => {
+  requireSuper(c);
+  const db = c.var.db;
+  const input = await parseJson(c, createAdminSchema);
+  const groupId = await targetGroup(c, input.groupId);
+  const id = newId();
+  try {
+    await db.insert(admins).values({
+      id,
+      name: input.name,
+      groupId,
+      passwordKey: await passwordKeyFor(c, input.password),
+      createdAt: Date.now(),
+    });
+  } catch (err) {
+    if (String(err).includes("UNIQUE")) {
+      fail(409, "That password is already in use. Pick a different one.");
+    }
+    throw err;
+  }
+  const admin = await db.select(adminAccountColumns).from(admins).where(eq(admins.id, id)).get();
+  return c.json({ admin }, 201);
+});
+
+adminRoutes.patch("/admins/:id", async (c) => {
+  requireSuper(c);
+  const db = c.var.db;
+  const id = c.req.param("id");
+  const input = await parseJson(c, updateAdminSchema);
+  const changes: { name?: string; passwordKey?: string } = {};
+  if (input.name) changes.name = input.name;
+  if (input.password) changes.passwordKey = await passwordKeyFor(c, input.password);
+  try {
+    await db.update(admins).set(changes).where(eq(admins.id, id));
+  } catch (err) {
+    if (String(err).includes("UNIQUE")) {
+      fail(409, "That password is already in use. Pick a different one.");
+    }
+    throw err;
+  }
+  const admin = await db.select(adminAccountColumns).from(admins).where(eq(admins.id, id)).get();
+  if (!admin) fail(404, "Admin not found");
+  return c.json({ admin });
+});
+
+adminRoutes.delete("/admins/:id", async (c) => {
+  requireSuper(c);
+  await c.var.db.delete(admins).where(eq(admins.id, c.req.param("id")));
+  return c.json({ ok: true });
+});
 
 // People
 
 const personColumns = {
   id: people.id,
+  groupId: people.groupId,
   name: people.name,
   token: people.token,
   color: people.color,
@@ -77,23 +221,26 @@ const personColumns = {
   createdAt: people.createdAt,
 };
 
-async function getPersonOr404(db: AppEnv["Variables"]["db"], id: string): Promise<AdminPerson> {
-  const person = await db.select(personColumns).from(people).where(eq(people.id, id)).get();
+async function getPersonOr404(c: Context<AppEnv>, id: string): Promise<AdminPerson> {
+  const person = await c.var.db.select(personColumns).from(people).where(eq(people.id, id)).get();
   if (!person) fail(404, "Person not found");
+  assertGroup(c, person.groupId, "That person");
   return person;
 }
 
 adminRoutes.get("/people", async (c) => {
+  const group = groupScope(c);
   const list: AdminPerson[] = await c.var.db
     .select(personColumns)
     .from(people)
+    .where(group ? eq(people.groupId, group) : undefined)
     .orderBy(asc(people.createdAt));
   return c.json({ people: list });
 });
 
 adminRoutes.get("/people/:id", async (c) => {
   const db = c.var.db;
-  const person = await getPersonOr404(db, c.req.param("id"));
+  const person = await getPersonOr404(c, c.req.param("id"));
   const giftee = alias(people, "giftee");
   const santa = alias(people, "santa");
   const santaAssignment = alias(assignments, "santa_assignment");
@@ -132,7 +279,7 @@ adminRoutes.get("/people/:id", async (c) => {
   }));
 
   let current: AdminPersonDetail["current"] = null;
-  const open = await getOpenRound(db);
+  const open = await getOpenRound(db, person.groupId);
   if (open) {
     const answer = await db
       .select({ joining: rsvps.joining })
@@ -162,9 +309,11 @@ adminRoutes.get("/people/:id", async (c) => {
 adminRoutes.post("/people", async (c) => {
   const db = c.var.db;
   const input = await parseJson(c, createPersonSchema);
+  const groupId = await targetGroup(c, input.groupId);
   const total = await db.select({ n: count() }).from(people).get();
   const person = {
     id: newId(),
+    groupId,
     name: input.name,
     token: randomToken(),
     color: input.color ?? PERSON_COLORS[(total?.n ?? 0) % PERSON_COLORS.length]!,
@@ -179,23 +328,23 @@ adminRoutes.patch("/people/:id", async (c) => {
   const db = c.var.db;
   const id = c.req.param("id");
   const input = await parseJson(c, updatePersonSchema);
-  await getPersonOr404(db, id);
+  await getPersonOr404(c, id);
   await db.update(people).set(input).where(eq(people.id, id));
-  return c.json({ person: await getPersonOr404(db, id) });
+  return c.json({ person: await getPersonOr404(c, id) });
 });
 
 adminRoutes.post("/people/:id/rotate-token", async (c) => {
   const db = c.var.db;
   const id = c.req.param("id");
-  await getPersonOr404(db, id);
+  await getPersonOr404(c, id);
   await db.update(people).set({ token: randomToken() }).where(eq(people.id, id));
-  return c.json({ person: await getPersonOr404(db, id) });
+  return c.json({ person: await getPersonOr404(c, id) });
 });
 
 adminRoutes.delete("/people/:id", async (c) => {
   const db = c.var.db;
   const id = c.req.param("id");
-  await getPersonOr404(db, id);
+  await getPersonOr404(c, id);
   const used = await db
     .select({ id: assignments.id })
     .from(assignments)
@@ -208,13 +357,23 @@ adminRoutes.delete("/people/:id", async (c) => {
 
 // Looks (themes)
 
+/** Who's credited for a theme: "Santa" for the Super Admin, otherwise the admin's name. */
+const authorName = (c: Context<AppEnv>) =>
+  c.var.admin.role === "super" ? "Santa" : c.var.admin.name;
+
 adminRoutes.get("/looks", async (c) => c.json({ looks: await listLooks(c.var.db) }));
 
 adminRoutes.post("/looks", async (c) => {
   const db = c.var.db;
-  const input = await parseJson(c, lookInputSchema);
+  const { groupId: requested, ...input } = await parseJson(c, newLookSchema);
+  // Every theme is visible to and usable by everyone. An admin's themes are marked as their
+  // group's, which only decides who may edit or delete them; the Super Admin's belong to no group.
+  void requested;
+  const groupId = c.var.admin.role === "super" ? null : c.var.admin.groupId!;
   const id = newId();
-  await db.insert(looks).values({ id, ...input, createdAt: Date.now() });
+  await db
+    .insert(looks)
+    .values({ id, groupId, author: authorName(c), ...input, createdAt: Date.now() });
   return c.json(
     { look: toLook((await db.select().from(looks).where(eq(looks.id, id)).get())!) },
     201,
@@ -225,7 +384,27 @@ adminRoutes.patch("/looks/:id", async (c) => {
   const db = c.var.db;
   const input = await parseJson(c, lookInputSchema);
   const id = c.req.param("id");
-  if (!(await lookExists(db, id))) fail(404, "Theme not found");
+  const existing = await db.select().from(looks).where(eq(looks.id, id)).get();
+  if (!existing) fail(404, "Theme not found");
+  if (c.var.admin.role === "admin" && existing.groupId !== c.var.admin.groupId) {
+    // An admin editing a theme their group didn't make (a starter, or another group's) gets their
+    // own copy, so nobody else's look changes; their rounds using it switch to the copy. The copy
+    // is visible to everyone too.
+    const copyId = newId();
+    const groupId = c.var.admin.groupId!;
+    await db.batch([
+      db
+        .insert(looks)
+        .values({ id: copyId, groupId, author: authorName(c), ...input, createdAt: Date.now() }),
+      db
+        .update(rounds)
+        .set({ look: copyId })
+        .where(and(eq(rounds.look, id), eq(rounds.groupId, groupId))),
+    ]);
+    return c.json({
+      look: toLook((await db.select().from(looks).where(eq(looks.id, copyId)).get())!),
+    });
+  }
   await db.update(looks).set(input).where(eq(looks.id, id));
   return c.json({ look: toLook((await db.select().from(looks).where(eq(looks.id, id)).get())!) });
 });
@@ -235,7 +414,20 @@ adminRoutes.delete("/looks/:id", async (c) => {
   const id = c.req.param("id");
   if (id === DEFAULT_LOOK_ID)
     fail(409, "The Default theme can't be deleted (you can still edit it).");
-  if (!(await lookExists(db, id))) fail(404, "Theme not found");
+  const existing = await db.select().from(looks).where(eq(looks.id, id)).get();
+  if (!existing) fail(404, "Theme not found");
+  if (c.var.admin.role === "admin") {
+    // Admins can remove only their own group's themes, and not while another group uses one.
+    if (existing.groupId !== c.var.admin.groupId) {
+      fail(403, "You can only delete themes your group made.");
+    }
+    const usedElsewhere = await db
+      .select({ id: rounds.id })
+      .from(rounds)
+      .where(and(eq(rounds.look, id), ne(rounds.groupId, c.var.admin.groupId!)))
+      .get();
+    if (usedElsewhere) fail(409, "Another group is using this theme, so it can't be deleted.");
+  }
   // Rounds using it go back to Default.
   await db.batch([
     db.update(rounds).set({ look: DEFAULT_LOOK_ID }).where(eq(rounds.look, id)),
@@ -246,23 +438,37 @@ adminRoutes.delete("/looks/:id", async (c) => {
 
 // Rounds
 
-adminRoutes.get("/rounds", async (c) => c.json({ rounds: await listRounds(c.var.db) }));
+adminRoutes.get("/rounds", async (c) =>
+  c.json({ rounds: await listRounds(c.var.db, groupScope(c)) }),
+);
+
+/** A round this admin may touch (another group's rounds don't exist for them). */
+async function roundFor(c: Context<AppEnv>, id: string) {
+  const round = await getRoundOr404(c.var.db, id);
+  assertGroup(c, round.groupId, "That round");
+  return round;
+}
 
 adminRoutes.post("/rounds", async (c) => {
   const db = c.var.db;
-  const input = await parseJson(c, createRoundSchema);
+  const { groupId: requested, ...input } = await parseJson(c, createRoundSchema);
+  const groupId = await targetGroup(c, requested);
   if (!(await lookExists(db, input.look))) fail(400, "That theme doesn't exist.");
-  if (await getOpenRound(db)) fail(409, "Close the current round before starting a new one.");
+  if (await getOpenRound(db, groupId)) {
+    fail(409, "Close this group's current round before starting a new one.");
+  }
   const id = newId();
-  await db.insert(rounds).values({ id, ...input, status: "draft", createdAt: Date.now() });
+  await db.insert(rounds).values({ id, groupId, ...input, status: "draft", createdAt: Date.now() });
   return c.json({ round: await getAdminRound(db, id) }, 201);
 });
 
 adminRoutes.patch("/rounds/:id", async (c) => {
   const db = c.var.db;
   const changes = await parseJson(c, updateRoundSchema);
-  if (changes.look && !(await lookExists(db, changes.look))) fail(400, "That theme doesn't exist.");
-  const round = await getRoundOr404(db, c.req.param("id"));
+  const round = await roundFor(c, c.req.param("id"));
+  if (changes.look && !(await lookExists(db, changes.look))) {
+    fail(400, "That theme doesn't exist.");
+  }
   if (round.status === "closed") fail(409, "Past rounds can't be edited.");
   const drawDate = changes.drawDate ?? round.drawDate;
   const exchangeDate = changes.exchangeDate ?? round.exchangeDate;
@@ -275,7 +481,7 @@ adminRoutes.patch("/rounds/:id", async (c) => {
 
 adminRoutes.post("/rounds/:id/draw", async (c) => {
   const db = c.var.db;
-  const round = await getRoundOr404(db, c.req.param("id"));
+  const round = await roundFor(c, c.req.param("id"));
   if (round.status !== "draft" && round.status !== "scheduled") {
     fail(409, "This round has already been drawn.");
   }
@@ -287,7 +493,7 @@ adminRoutes.post("/rounds/:id/draw", async (c) => {
 adminRoutes.post("/rounds/:id/redraw", async (c) => {
   const db = c.var.db;
   const { force } = await parseJson(c, redrawSchema);
-  const round = await getRoundOr404(db, c.req.param("id"));
+  const round = await roundFor(c, c.req.param("id"));
   if (round.status !== "drawn" && round.status !== "exchange") {
     fail(409, "Only a drawn round can be re-drawn.");
   }
@@ -300,7 +506,7 @@ adminRoutes.post("/rounds/:id/redraw", async (c) => {
 // its drawing day, as long as at least 3 people are joining by then (see lib/schedule.ts).
 adminRoutes.post("/rounds/:id/schedule", async (c) => {
   const db = c.var.db;
-  const round = await getRoundOr404(db, c.req.param("id"));
+  const round = await roundFor(c, c.req.param("id"));
   if (round.status !== "draft") fail(409, "Only a draft round can be scheduled.");
   if (!round.drawDate) fail(409, "Set a drawing day first, so it knows when to draw.");
   await db.update(rounds).set({ status: "scheduled" }).where(eq(rounds.id, round.id));
@@ -309,7 +515,7 @@ adminRoutes.post("/rounds/:id/schedule", async (c) => {
 
 adminRoutes.post("/rounds/:id/unschedule", async (c) => {
   const db = c.var.db;
-  const round = await getRoundOr404(db, c.req.param("id"));
+  const round = await roundFor(c, c.req.param("id"));
   if (round.status !== "scheduled") fail(409, "This round isn't scheduled.");
   await db.update(rounds).set({ status: "draft" }).where(eq(rounds.id, round.id));
   return c.json({ round: await getAdminRound(db, round.id) });
@@ -320,9 +526,10 @@ adminRoutes.post("/rounds/:id/unschedule", async (c) => {
 // drawn again (with any changes) later.
 adminRoutes.post("/rounds/:id/undraw", async (c) => {
   const db = c.var.db;
-  const round = await getRoundOr404(db, c.req.param("id"));
+  const round = await roundFor(c, c.req.param("id"));
   if (round.status !== "drawn") fail(409, "Only an active round can go back to draft.");
   await db.batch([
+    db.delete(giftPhotos).where(eq(giftPhotos.roundId, round.id)),
     db.delete(assignments).where(eq(assignments.roundId, round.id)),
     db.update(rounds).set({ status: "draft" }).where(eq(rounds.id, round.id)),
   ]);
@@ -331,7 +538,7 @@ adminRoutes.post("/rounds/:id/undraw", async (c) => {
 
 adminRoutes.post("/rounds/:id/close", async (c) => {
   const db = c.var.db;
-  const round = await getRoundOr404(db, c.req.param("id"));
+  const round = await roundFor(c, c.req.param("id"));
   if (round.status === "closed") fail(409, "This round is already closed.");
   await db.update(rounds).set({ status: "closed" }).where(eq(rounds.id, round.id));
   return c.json({ round: await getAdminRound(db, round.id) });
@@ -339,9 +546,10 @@ adminRoutes.post("/rounds/:id/close", async (c) => {
 
 adminRoutes.delete("/rounds/:id", async (c) => {
   const db = c.var.db;
-  const round = await getRoundOr404(db, c.req.param("id"));
+  const round = await roundFor(c, c.req.param("id"));
   await db.batch([
     db.delete(rsvps).where(eq(rsvps.roundId, round.id)),
+    db.delete(giftPhotos).where(eq(giftPhotos.roundId, round.id)),
     db.delete(assignments).where(eq(assignments.roundId, round.id)),
     db.delete(rounds).where(eq(rounds.id, round.id)),
   ]);
@@ -350,7 +558,7 @@ adminRoutes.delete("/rounds/:id", async (c) => {
 
 adminRoutes.get("/rounds/:id/rsvps", async (c) => {
   const db = c.var.db;
-  const round = await getRoundOr404(db, c.req.param("id"));
+  const round = await roundFor(c, c.req.param("id"));
   // Every active person, plus their answer for this round if they've given one.
   const rows = await db
     .select({
@@ -374,7 +582,7 @@ adminRoutes.get("/rounds/:id/rsvps", async (c) => {
 
 adminRoutes.get("/rounds/:id/assignments", async (c) => {
   const db = c.var.db;
-  const round = await getRoundOr404(db, c.req.param("id"));
+  const round = await roundFor(c, c.req.param("id"));
   const giver = alias(people, "giver");
   const receiver = alias(people, "receiver");
   const rows = await db
@@ -388,10 +596,15 @@ adminRoutes.get("/rounds/:id/assignments", async (c) => {
       receiverColor: receiver.color,
       pickedAt: assignments.pickedAt,
       redrawMarked: assignments.redrawMarked,
+      photoAt: giftPhotos.updatedAt,
     })
     .from(assignments)
     .innerJoin(giver, eq(assignments.giverId, giver.id))
     .innerJoin(receiver, eq(assignments.receiverId, receiver.id))
+    .leftJoin(
+      giftPhotos,
+      and(eq(giftPhotos.roundId, assignments.roundId), eq(giftPhotos.giverId, giver.id)),
+    )
     .where(eq(assignments.roundId, round.id))
     .orderBy(asc(giver.name));
 
@@ -400,8 +613,26 @@ adminRoutes.get("/rounds/:id/assignments", async (c) => {
     receiver: { id: r.receiverId, name: r.receiverName, color: r.receiverColor },
     pickedAt: r.pickedAt,
     redrawMarked: r.redrawMarked,
+    hasPhoto: r.photoAt !== null,
   }));
   return c.json({ assignments: list });
+});
+
+// The organizer sees gift photos as they come in.
+adminRoutes.get("/rounds/:id/photos/:personId", async (c) => {
+  const db = c.var.db;
+  const photo = await db
+    .select({ mime: giftPhotos.mime, data: giftPhotos.data })
+    .from(giftPhotos)
+    .where(
+      and(
+        eq(giftPhotos.roundId, c.req.param("id")),
+        eq(giftPhotos.giverId, c.req.param("personId")),
+      ),
+    )
+    .get();
+  if (!photo) fail(404, "No photo for them yet.");
+  return photoResponse(photo);
 });
 
 /**
@@ -411,7 +642,7 @@ adminRoutes.get("/rounds/:id/assignments", async (c) => {
 adminRoutes.patch("/rounds/:id/assignments/:personId", async (c) => {
   const db = c.var.db;
   const { marked } = await parseJson(c, redrawMarkSchema);
-  const round = await getRoundOr404(db, c.req.param("id"));
+  const round = await roundFor(c, c.req.param("id"));
   if (round.status !== "drawn" && round.status !== "exchange") {
     fail(409, "Redraws only work while the round is active.");
   }

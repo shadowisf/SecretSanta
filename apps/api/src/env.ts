@@ -1,5 +1,6 @@
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import type * as schema from "./db/schema";
+import type { AdminIdentity } from "./lib/session";
 
 declare global {
   namespace Cloudflare {
@@ -16,5 +17,5 @@ export type Db = DrizzleD1Database<typeof schema>;
 
 export interface AppEnv {
   Bindings: Env;
-  Variables: { db: Db };
+  Variables: { db: Db; admin: AdminIdentity };
 }

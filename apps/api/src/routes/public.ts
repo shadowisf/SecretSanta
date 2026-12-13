@@ -1,20 +1,23 @@
-import { and, count, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import {
   rsvpSchema,
   secureRandomInt,
   TOKEN_PATTERN,
+  type GalleryResponse,
   type MeResponse,
   type PickResponse,
   type Receiver,
   type RsvpResponse,
   type RsvpStatus,
 } from "@santa/shared";
-import { assignments, people, rsvps } from "../db/schema";
+import { assignments, giftPhotos, people, rounds, rsvps } from "../db/schema";
 import type { AppEnv, Db } from "../env";
 import { newId } from "../lib/crypto";
 import { fail, parseJson } from "../lib/http";
 import { lookOrDefault } from "../lib/looks";
+import { photoResponse, readPhoto } from "../lib/photos";
 import { getDrawnRound, getOpenRound } from "../lib/rounds";
 
 export const publicRoutes = new Hono<AppEnv>();
@@ -127,6 +130,10 @@ async function assertOnlySanta(db: Db, roundId: string, receiverId: string) {
 async function trySwap(db: Db, mine: AssignmentRow, other: AssignmentRow): Promise<boolean> {
   try {
     await db.batch([
+      // Their new giftee needs a new photo (the old one was for someone else).
+      db
+        .delete(giftPhotos)
+        .where(and(eq(giftPhotos.roundId, mine.roundId), eq(giftPhotos.giverId, mine.giverId))),
       db
         .delete(assignments)
         .where(
@@ -157,6 +164,14 @@ async function trySwap(db: Db, mine: AssignmentRow, other: AssignmentRow): Promi
   }
 }
 
+function myPhoto(db: Db, roundId: string, personId: string) {
+  return db
+    .select({ mime: giftPhotos.mime, data: giftPhotos.data })
+    .from(giftPhotos)
+    .where(and(eq(giftPhotos.roundId, roundId), eq(giftPhotos.giverId, personId)))
+    .get();
+}
+
 /** Whether someone (other than this person) in the round still hasn't opened their gift. */
 async function hasUnpickedSanta(db: Db, roundId: string, personId: string) {
   const row = await db
@@ -184,8 +199,9 @@ async function receiverInfo(db: Db, receiverId: string): Promise<Receiver> {
 }
 
 /** The open round and this person's assignment in it, or a 409 explaining why they can't act. */
-async function requireParticipation(db: Db, personId: string) {
-  const round = await getDrawnRound(db);
+async function requireParticipation(db: Db, person: { id: string; groupId: string }) {
+  const personId = person.id;
+  const round = await getDrawnRound(db, person.groupId);
   if (!round) fail(409, "There's no Secret Santa round open right now.");
   const assignment = await myAssignment(db, round.id, personId);
   if (!assignment) fail(409, "You're not part of this round's draw. Ask the organizer.");
@@ -196,7 +212,7 @@ publicRoutes.get("/:token", async (c) => {
   const db = c.var.db;
   const person = await personByToken(db, c.req.param("token"));
   // A draft round shows as "coming soon"; a drawn one is open for picking.
-  const round = await getOpenRound(db);
+  const round = await getOpenRound(db, person.groupId);
 
   const body: MeResponse = {
     person: { name: person.name, color: person.color },
@@ -208,6 +224,7 @@ publicRoutes.get("/:token", async (c) => {
     rsvp: null,
     canRsvp: false,
     canJoinLate: false,
+    hasPhoto: false,
   };
   if (!round) return c.json(body);
 
@@ -236,6 +253,9 @@ publicRoutes.get("/:token", async (c) => {
 
   body.participantCount = total?.n ?? 0;
   body.participating = !!assignment;
+  if (assignment) {
+    body.hasPhoto = !!(await myPhoto(db, round.id, person.id));
+  }
   // Never answered before the draw: they can still join, while someone is still waiting to pick.
   if (!assignment && person.active && !(await rsvpFor(db, round.id, person.id))) {
     body.canJoinLate = await hasUnpickedSanta(db, round.id, person.id);
@@ -251,7 +271,7 @@ publicRoutes.get("/:token", async (c) => {
 publicRoutes.post("/:token/pick", async (c) => {
   const db = c.var.db;
   const person = await personByToken(db, c.req.param("token"));
-  const { round, assignment } = await requireParticipation(db, person.id);
+  const { round, assignment } = await requireParticipation(db, person);
 
   // Marked for a redraw: this pick swaps them with someone who hasn't picked yet.
   if (assignment.redrawMarked) {
@@ -277,6 +297,108 @@ publicRoutes.post("/:token/pick", async (c) => {
   return c.json(body);
 });
 
+// Gift photos: once someone has picked, they can share a photo of the gift they prepared, while
+// the round is active or on its exchange day. Everyone sees them from the exchange day on.
+
+publicRoutes.put("/:token/photo", async (c) => {
+  const db = c.var.db;
+  const person = await personByToken(db, c.req.param("token"));
+  const { round, assignment } = await requireParticipation(db, person);
+  if (!assignment.pickedAt || assignment.redrawMarked) {
+    fail(409, "Open your gift first, then you can share a photo of what you got them.");
+  }
+  const photo = readPhoto(await c.req.arrayBuffer());
+  await db
+    .insert(giftPhotos)
+    .values({ roundId: round.id, giverId: person.id, ...photo, updatedAt: Date.now() })
+    .onConflictDoUpdate({
+      target: [giftPhotos.roundId, giftPhotos.giverId],
+      set: { ...photo, updatedAt: Date.now() },
+    });
+  return c.json({ ok: true });
+});
+
+publicRoutes.delete("/:token/photo", async (c) => {
+  const db = c.var.db;
+  const person = await personByToken(db, c.req.param("token"));
+  const { round } = await requireParticipation(db, person);
+  await db
+    .delete(giftPhotos)
+    .where(and(eq(giftPhotos.roundId, round.id), eq(giftPhotos.giverId, person.id)));
+  return c.json({ ok: true });
+});
+
+publicRoutes.get("/:token/photo", async (c) => {
+  const db = c.var.db;
+  const person = await personByToken(db, c.req.param("token"));
+  const { round } = await requireParticipation(db, person);
+  const photo = await myPhoto(db, round.id, person.id);
+  if (!photo) fail(404, "No photo yet.");
+  return photoResponse(photo);
+});
+
+/** The round whose photos are shared: one on its exchange day, else the latest past round. */
+async function galleryRound(db: Db, groupId: string) {
+  return (
+    (await db
+      .select()
+      .from(rounds)
+      .where(and(eq(rounds.groupId, groupId), eq(rounds.status, "exchange")))
+      .get()) ??
+    (await db
+      .select()
+      .from(rounds)
+      .where(and(eq(rounds.groupId, groupId), eq(rounds.status, "closed")))
+      .orderBy(desc(rounds.createdAt))
+      .get())
+  );
+}
+
+publicRoutes.get("/:token/gallery", async (c) => {
+  const db = c.var.db;
+  const token = c.req.param("token");
+  const person = await personByToken(db, token); // only for people with a link
+  const round = await galleryRound(db, person.groupId);
+  const body: GalleryResponse = { round: null, items: [] };
+  if (!round) return c.json(body);
+  const giver = alias(people, "giver");
+  const receiver = alias(people, "receiver");
+  const rows = await db
+    .select({
+      giverId: giver.id,
+      giverName: giver.name,
+      giverColor: giver.color,
+      receiverName: receiver.name,
+      receiverColor: receiver.color,
+    })
+    .from(giftPhotos)
+    .innerJoin(
+      assignments,
+      and(eq(assignments.roundId, giftPhotos.roundId), eq(assignments.giverId, giftPhotos.giverId)),
+    )
+    .innerJoin(giver, eq(giver.id, giftPhotos.giverId))
+    .innerJoin(receiver, eq(receiver.id, assignments.receiverId))
+    .where(eq(giftPhotos.roundId, round.id))
+    .orderBy(asc(giver.name));
+  body.round = { label: round.label, status: round.status === "exchange" ? "exchange" : "closed" };
+  body.items = rows.map((r) => ({
+    giver: { name: r.giverName, color: r.giverColor },
+    receiver: { name: r.receiverName, color: r.receiverColor },
+    photo: `/me/${encodeURIComponent(token)}/gallery/${r.giverId}`,
+  }));
+  return c.json(body);
+});
+
+publicRoutes.get("/:token/gallery/:giverId", async (c) => {
+  const db = c.var.db;
+  const person = await personByToken(db, c.req.param("token"));
+  const round = await galleryRound(db, person.groupId);
+  if (!round) fail(404, "No photos to show yet.");
+  const photo = await myPhoto(db, round.id, c.req.param("giverId"));
+  if (!photo) fail(404, "Photo not found.");
+  return photoResponse(photo);
+});
+
 // Joining after the draw: someone who never answered taps "I'm joining" and goes straight to
 // picking. They're fitted into the chain through someone who hasn't opened their gift yet: that
 // person now gives to them, and they give to that person's old giftee. Nobody who has already seen
@@ -284,7 +406,7 @@ publicRoutes.post("/:token/pick", async (c) => {
 publicRoutes.post("/:token/join", async (c) => {
   const db = c.var.db;
   const person = await personByToken(db, c.req.param("token"));
-  const round = await getDrawnRound(db);
+  const round = await getDrawnRound(db, person.groupId);
   if (!round) fail(409, "There's no Secret Santa round open right now.");
   if (!person.active) fail(409, "You're not on the list for this round. Ask the organizer.");
   if (await myAssignment(db, round.id, person.id)) return c.json({ ok: true }); // already in
@@ -345,7 +467,7 @@ publicRoutes.put("/:token/rsvp", async (c) => {
   const db = c.var.db;
   const person = await personByToken(db, c.req.param("token"));
   const { joining } = await parseJson(c, rsvpSchema);
-  const round = await getOpenRound(db);
+  const round = await getOpenRound(db, person.groupId);
   if (!round) fail(409, "There's no Secret Santa round coming up right now.");
   if (round.status !== "draft" && round.status !== "scheduled") {
     // After the draw, someone who never answered can still say they're skipping (joining goes

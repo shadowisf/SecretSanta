@@ -46,3 +46,8 @@ export function roundName(label: string): string {
     ? trimmed
     : `${ROUND_NAME_PREFIX}: ${trimmed}`;
 }
+
+/** Gift photos are shrunk in the browser to fit this box (px) before upload… */
+export const GIFT_PHOTO_MAX_SIDE = 1200;
+/** …and the API refuses anything bigger than this (bytes). */
+export const GIFT_PHOTO_MAX_BYTES = 900_000;

@@ -8,6 +8,7 @@ import type {
   AdminRound,
   AdminRsvps,
   DrawResponse,
+  GalleryResponse,
   Look,
   MeResponse,
   PickResponse,
@@ -63,7 +64,7 @@ async function addPeople(cookie: string, names: string[]): Promise<AdminPerson[]
   const out: AdminPerson[] = [];
   for (const name of names) {
     const { person } = await json<{ person: AdminPerson }>(
-      call("/santa/admin/people", { method: "POST", body: { name }, cookie }),
+      call("/santa/admin/people", { method: "POST", body: { name, groupId: "furchild" }, cookie }),
       201,
     );
     out.push(person);
@@ -72,6 +73,7 @@ async function addPeople(cookie: string, names: string[]): Promise<AdminPerson[]
 }
 
 const ROUND_BODY = {
+  groupId: "furchild",
   theme: "DIY with Love",
   budget: "Up to AED 50",
   drawDate: "2026-12-10",
@@ -108,8 +110,8 @@ const assignmentsFor = async (cookie: string, roundId: string) =>
 
 beforeEach(async () => {
   await env.DB.batch(
-    ["rsvps", "assignments", "rounds", "people", "login_attempts"].map((t) =>
-      env.DB.prepare(`DELETE FROM ${t}`),
+    ["gift_photos", "rsvps", "assignments", "rounds", "admins", "people", "login_attempts"].map(
+      (t) => env.DB.prepare(`DELETE FROM ${t}`),
     ),
   );
 });
@@ -645,6 +647,207 @@ describe("a full round", () => {
     expect(tooLate.error).toMatch(/too late/);
   });
 
+  it("shares gift photos with everyone from the exchange day on", async () => {
+    const cookie = await login();
+    const db = drizzle(env.DB, { schema });
+    const ps = await addPeople(cookie, ["Ana", "Ben", "Cy"]);
+    const round = await createRound(cookie, ps);
+    await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie }));
+    const [ana, ben] = ps as [AdminPerson, AdminPerson];
+    // A tiny real JPEG (just its header bytes are checked).
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 1, 0, 0, 1]);
+    const upload = (token: string, bytes: Uint8Array) =>
+      exports.default.fetch(
+        new Request(`${BASE}/santa/me/${token}/photo`, {
+          method: "PUT",
+          headers: { "Content-Type": "image/jpeg", "CF-Connecting-IP": "203.0.113.1" },
+          body: bytes,
+        }),
+      );
+    const gallery = (token: string) => json<GalleryResponse>(call(`/santa/me/${token}/gallery`));
+
+    await json(upload(ana.token, jpeg), 409); // pick first
+    await pick(ana.token);
+    await json(upload(ana.token, new TextEncoder().encode("not a photo")), 415);
+    await json(upload(ana.token, new Uint8Array(1_000_000).fill(0xff)), 413);
+    await json(upload(ana.token, jpeg));
+    expect(await me(ana.token)).toMatchObject({ hasPhoto: true });
+    expect((await me(ben.token)).hasPhoto).toBe(false);
+    const own = await call(`/santa/me/${ana.token}/photo`);
+    expect(own.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(new Uint8Array(await own.arrayBuffer())).toEqual(jpeg);
+
+    // The organizer sees it straight away; everyone else only from the exchange day.
+    const list = await assignmentsFor(cookie, round.id);
+    expect(list.find((a) => a.giver.id === ana.id)).toMatchObject({ hasPhoto: true });
+    const adminView = await call(`/santa/admin/rounds/${round.id}/photos/${ana.id}`, { cookie });
+    expect(adminView.status).toBe(200);
+    expect((await gallery(ben.token)).items).toHaveLength(0);
+
+    await runAutomations(db, new Date("2026-12-20T05:00:00Z")); // exchange day, 9am UAE
+    const shared = await gallery(ben.token);
+    expect(shared.round).toMatchObject({ status: "exchange" });
+    expect(shared.items).toHaveLength(1);
+    expect(shared.items[0]!.giver.name).toBe("Ana");
+    const image = await call(`/santa${shared.items[0]!.photo}`);
+    expect(new Uint8Array(await image.arrayBuffer())).toEqual(jpeg);
+
+    // Still there once the round is past.
+    await runAutomations(db, new Date("2026-12-21T05:00:00Z"));
+    expect((await gallery(ben.token)).round).toMatchObject({ status: "closed" });
+  });
+
+  it("keeps groups apart: admins see only their own group, the Super Admin sees all", async () => {
+    const superCookie = await login();
+    const { group } = await json<{ group: { id: string; name: string } }>(
+      call("/santa/admin/groups", {
+        method: "POST",
+        body: { name: "Coworkers" },
+        cookie: superCookie,
+      }),
+      201,
+    );
+    // Admin passwords must be unique and can't be the Super Admin's.
+    await json(
+      call("/santa/admin/admins", {
+        method: "POST",
+        body: { name: "Mia", groupId: group.id, password: env.ADMIN_PASSWORD },
+        cookie: superCookie,
+      }),
+      409,
+    );
+    await json(
+      call("/santa/admin/admins", {
+        method: "POST",
+        body: { name: "Mia", groupId: group.id, password: "mia-secret-1" },
+        cookie: superCookie,
+      }),
+      201,
+    );
+    const res = await call("/santa/admin/login", {
+      method: "POST",
+      body: { password: "mia-secret-1" },
+      ip: "203.0.113.9",
+    });
+    expect(res.status).toBe(200);
+    const miaCookie = res.headers.get("Set-Cookie")!.split(";")[0]!;
+    const session = await json<SessionResponse>(
+      call("/santa/admin/session", { cookie: miaCookie }),
+    );
+    expect(session).toMatchObject({ role: "admin", name: "Mia", groupId: group.id });
+    expect(session.groups).toEqual([{ id: group.id, name: "Coworkers" }]);
+    await json(call("/santa/admin/admins", { cookie: miaCookie }), 403); // Super Admin only
+
+    // Furchild's people, and Mia's own (whatever group she asks for, hers is used).
+    const [ana] = await addPeople(superCookie, ["Ana", "Ben", "Cy"]);
+    const mine: AdminPerson[] = [];
+    for (const name of ["Dee", "Eve", "Fay"]) {
+      const { person } = await json<{ person: AdminPerson }>(
+        call("/santa/admin/people", {
+          method: "POST",
+          body: { name, groupId: "furchild" },
+          cookie: miaCookie,
+        }),
+        201,
+      );
+      mine.push(person);
+    }
+    expect(mine.every((p) => p.groupId === group.id)).toBe(true);
+    const miaSees = await json<{ people: AdminPerson[] }>(
+      call("/santa/admin/people", { cookie: miaCookie }),
+    );
+    expect(miaSees.people.map((p) => p.name)).toEqual(["Dee", "Eve", "Fay"]);
+    await json(call(`/santa/admin/people/${ana!.id}`, { cookie: miaCookie }), 404);
+    await json(
+      call(`/santa/admin/people/${ana!.id}`, { method: "DELETE", cookie: miaCookie }),
+      404,
+    );
+    const superSees = await json<{ people: AdminPerson[] }>(
+      call("/santa/admin/people", { cookie: superCookie }),
+    );
+    expect(superSees.people).toHaveLength(6);
+    const onlyCoworkers = await json<{ people: AdminPerson[] }>(
+      call(`/santa/admin/people?group=${group.id}`, { cookie: superCookie }),
+    );
+    expect(onlyCoworkers.people).toHaveLength(3);
+
+    // Each group runs its own round, both active at once.
+    const furchildRound = await createRound(
+      superCookie,
+      superSees.people.filter((p) => p.groupId === "furchild"),
+    );
+    const { round: miaRound } = await json<{ round: AdminRound }>(
+      call("/santa/admin/rounds", {
+        method: "POST",
+        body: { label: "Coworkers Dec", ...ROUND_BODY },
+        cookie: miaCookie,
+      }),
+      201,
+    );
+    expect(miaRound.groupId).toBe(group.id);
+    for (const p of mine) await json(rsvp(p.token, true));
+    // Even if a Furchild person somehow ended up "joining" the coworkers' round (the app never
+    // allows it: links only show their own group's round), the draw leaves them out.
+    await env.DB.prepare(
+      "INSERT INTO rsvps (round_id, person_id, joining, updated_at) VALUES (?, ?, 1, 0)",
+    )
+      .bind(miaRound.id, ana!.id)
+      .run();
+    await json(
+      call(`/santa/admin/rounds/${furchildRound.id}/draw`, { method: "POST", cookie: superCookie }),
+    );
+    await json(
+      call(`/santa/admin/rounds/${miaRound.id}/draw`, { method: "POST", cookie: miaCookie }),
+    );
+    // Nobody is ever matched across groups: every giver and giftee is from the round's group.
+    const groupOf = new Map(superSees.people.map((p) => [p.id, p.groupId]));
+    for (const [round, groupId] of [
+      [furchildRound, "furchild"],
+      [miaRound, group.id],
+    ] as const) {
+      const pairs = await assignmentsFor(superCookie, round.id);
+      expect(pairs).toHaveLength(3);
+      for (const pair of pairs) {
+        expect(groupOf.get(pair.giver.id)).toBe(groupId);
+        expect(groupOf.get(pair.receiver.id)).toBe(groupId);
+      }
+    }
+    await json(call(`/santa/admin/rounds/${furchildRound.id}`, { cookie: miaCookie }), 404);
+    const miaRounds = await json<{ rounds: AdminRound[] }>(
+      call("/santa/admin/rounds", { cookie: miaCookie }),
+    );
+    expect(miaRounds.rounds.map((r) => r.id)).toEqual([miaRound.id]);
+    // Participants only ever see their own group's round and people.
+    const deePick = await pick(mine[0]!.token);
+    expect(["Eve", "Fay"]).toContain(deePick.receiver.name);
+    expect((await me(ana!.token)).round?.id).toBe(furchildRound.id);
+
+    // Editing a shared starting theme gives Mia's group its own copy; Furchild's stays as is.
+    const { looks: miaLooks } = await json<{ looks: Look[] }>(
+      call("/santa/admin/looks", { cookie: miaCookie }),
+    );
+    const golden = miaLooks.find((l) => l.id === "golden")!;
+    const { look: copy } = await json<{ look: Look }>(
+      call("/santa/admin/looks/golden", {
+        method: "PATCH",
+        body: { ...golden, name: "Our Gold" },
+        cookie: miaCookie,
+      }),
+    );
+    expect(copy).toMatchObject({ name: "Our Gold", groupId: group.id });
+    expect(copy.id).not.toBe("golden");
+    const { looks: superLooks } = await json<{ looks: Look[] }>(
+      call("/santa/admin/looks?group=furchild", { cookie: superCookie }),
+    );
+    expect(superLooks.find((l) => l.id === "golden")!.name).toBe("Golden Glow");
+    // Every theme is visible to (and usable by) everyone, credited to whoever made it.
+    expect(superLooks.find((l) => l.id === copy.id)).toMatchObject({ author: "Mia" });
+    expect(superLooks.find((l) => l.id === "golden")).toMatchObject({ author: "Santa" });
+    await json(call("/santa/admin/looks/golden", { method: "DELETE", cookie: miaCookie }), 403);
+    // Tidy up (themes aren't cleared between tests): Mia can delete her group's own theme.
+    await json(call(`/santa/admin/looks/${copy.id}`, { method: "DELETE", cookie: miaCookie }));
+  });
+
   it("turns an active round back into a draft", async () => {
     const cookie = await login();
     const ps = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee"]);
@@ -851,10 +1054,14 @@ describe("a full round", () => {
     expect(withLook.look).toBe("winter");
   });
 
-  it("serves the current theme to anyone (the open round's, else Default)", async () => {
-    const current = async () => (await json<{ look: Look }>(call("/santa/look"))).look;
-    expect(await current()).toMatchObject({ id: "default" }); // between rounds
+  it("serves each group's current theme (the open round's, else Default)", async () => {
     const cookie = await login();
+    const [ana] = await addPeople(cookie, ["Ana"]);
+    const viaLink = async () =>
+      (await json<{ look: Look }>(call(`/santa/look?token=${ana!.token}`))).look;
+    const asAdmin = async () =>
+      (await json<{ look: Look }>(call("/santa/look?group=furchild", { cookie }))).look;
+    expect(await viaLink()).toMatchObject({ id: "default" }); // between rounds
     const round = await createRound(cookie);
     await json(
       call(`/santa/admin/rounds/${round.id}`, {
@@ -863,7 +1070,10 @@ describe("a full round", () => {
         cookie,
       }),
     );
-    expect(await current()).toMatchObject({ id: "golden", name: "Golden Glow" });
+    expect(await viaLink()).toMatchObject({ id: "golden", name: "Golden Glow" });
+    expect(await asAdmin()).toMatchObject({ id: "golden" });
+    // Without a link or a sign-in there's no group to go by: the Default theme.
+    expect((await json<{ look: Look }>(call("/santa/look"))).look).toMatchObject({ id: "default" });
   });
 
   it("lets the organizer add, edit and delete themes", async () => {
