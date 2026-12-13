@@ -68,7 +68,9 @@ export function Modal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className={`modal m-auto w-[calc(100%-2rem)] ${wide ? "max-w-3xl" : "max-w-lg"} rounded-2xl bg-transparent p-0 backdrop:bg-ink/50`}
+      // Wide modals (forms with a live preview) sit near the top instead of centered: when their
+      // content changes height, everything above the change stays exactly where it is.
+      className={`modal w-[calc(100%-2rem)] ${wide ? "mx-auto mt-[4dvh] mb-auto max-h-[92dvh] max-w-3xl" : "m-auto max-w-lg"} rounded-2xl bg-transparent p-0 backdrop:bg-ink/50`}
     >
       <div className="paper-card px-6 pt-8 pb-6 sm:px-8">
         <div className="relative flex items-start justify-between gap-4">
