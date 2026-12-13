@@ -20,6 +20,7 @@ import { Modal } from "./Modal";
 import { useToast } from "./Toast";
 import { PersonDetail } from "./PersonDetail";
 import { PersonForm, type PersonChanges } from "./PersonForm";
+import { Picker } from "./Picker";
 
 export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
   const [people, setPeople] = useState<AdminPerson[] | null>(null);
@@ -226,16 +227,18 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <select
-              aria-label="Filter by status"
-              className="field w-auto"
+            <Picker
+              id="people-status-filter"
+              compact
+              label="Filter by status"
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
-            >
-              <option value="">Everyone</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
+              options={[
+                { key: "", name: "Everyone" },
+                { key: "active", name: "Active" },
+                { key: "inactive", name: "Inactive" },
+              ]}
+              onChange={setStatus}
+            />
             <GroupFilter value={groupFilter} onChange={setGroupFilter} />
           </div>
           <ListCount shown={shown.length} total={people.length} extra={`${activeCount} active`} />

@@ -1,12 +1,13 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useId } from "react";
 import {
   DEFAULT_PERMISSIONS,
   type AdminPermission,
   type Group,
   type Permissions,
 } from "@santa/shared";
+import { Picker } from "./Picker";
 
 /** Who's signed in to the admin, what they can see, and what they're allowed to do. */
 export interface AdminSession {
@@ -62,27 +63,15 @@ export function GroupSelect({
   const { role, groups } = useAdminSession();
   if (role !== "super") return null;
   return (
-    <div>
-      <label htmlFor={id} className="label">
-        Group
-      </label>
-      <select
-        id={id}
-        className="field"
-        required
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <option value="" disabled>
-          Choose a group…
-        </option>
-        {groups.map((g) => (
-          <option key={g.id} value={g.id}>
-            {g.name}
-          </option>
-        ))}
-      </select>
-    </div>
+    <Picker
+      id={id}
+      label="Group"
+      required
+      placeholder="Choose a group…"
+      value={value}
+      options={groups.map((g) => ({ key: g.id, name: g.name }))}
+      onChange={onChange}
+    />
   );
 }
 
@@ -95,20 +84,19 @@ export function GroupFilter({
   onChange: (value: string) => void;
 }) {
   const { role, groups } = useAdminSession();
+  const id = useId();
   if (role !== "super") return null;
   return (
-    <select
-      aria-label="Filter by group"
-      className="field w-auto"
+    <Picker
+      id={id}
+      compact
+      label="Filter by group"
       value={value}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      <option value="">All groups</option>
-      {groups.map((g) => (
-        <option key={g.id} value={g.id}>
-          {g.name}
-        </option>
-      ))}
-    </select>
+      options={[
+        { key: "", name: "All groups" },
+        ...groups.map((g) => ({ key: g.id, name: g.name })),
+      ]}
+      onChange={onChange}
+    />
   );
 }

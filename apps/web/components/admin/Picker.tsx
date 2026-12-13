@@ -4,9 +4,10 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 /**
- * A dropdown like <select>, but it reports the option being hovered or arrowed to through
- * `onPreview` (null when nothing is), so a live preview can show it before it's chosen. Native
- * selects can't do that: their menu is drawn by the operating system.
+ * The app's dropdown, used in place of every <select> so they all look like the rest of the app
+ * (a native select's menu is drawn by the operating system). It can also report the option being
+ * hovered or arrowed to through `onPreview` (null when nothing is), so a live preview can show it
+ * before it's chosen. `compact` makes a small one for filter rows, labelled for screen readers only.
  */
 export function Picker<T extends string>({
   id,
@@ -16,8 +17,12 @@ export function Picker<T extends string>({
   onChange,
   onPreview,
   optionStyle,
+  compact = false,
+  placeholder = "Choose…",
+  required = false,
 }: {
   id: string;
+  /** Shown above it, or (when compact) read out by screen readers only. */
   label: string;
   value: T;
   options: readonly { key: T; name: string }[];
@@ -25,6 +30,12 @@ export function Picker<T extends string>({
   onPreview?: (value: T | null) => void;
   /** Extra styling per option, e.g. showing each font in itself. */
   optionStyle?: (key: T) => React.CSSProperties;
+  /** A small one for filter rows: as wide as its text, no label shown. */
+  compact?: boolean;
+  /** Shown while nothing is chosen. */
+  placeholder?: string;
+  /** Saving the form is blocked until something is chosen, like a required <select>. */
+  required?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -87,11 +98,19 @@ export function Picker<T extends string>({
         const below = window.innerHeight - rect.bottom - gap * 2;
         const above = rect.top - gap * 2;
         const up = below < 220 && above > below;
+        // A compact one's list can be wider than its button; keep it on screen either way.
+        const width = Math.min(
+          Math.max(rect.width, list.current?.scrollWidth ?? 0),
+          window.innerWidth - gap * 2,
+        );
+        const left = Math.max(gap, Math.min(rect.left, window.innerWidth - width - gap));
         setPlace((old) => {
           const next: React.CSSProperties = {
             position: "fixed",
-            left: rect.left,
-            width: rect.width,
+            left,
+            minWidth: rect.width,
+            maxWidth: window.innerWidth - gap * 2,
+            ...(compact ? {} : { width: rect.width }),
             maxHeight: Math.max(120, Math.min(288, up ? above : below)),
             ...(up
               ? { bottom: window.innerHeight - rect.top + gap, top: "auto" }
@@ -104,13 +123,42 @@ export function Picker<T extends string>({
     };
     follow();
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, [open, compact]);
+
+  /** Typing a letter jumps to the next option starting with it, like a native select. */
+  function typeAhead(key: string) {
+    const letter = key.toLowerCase();
+    const from = open ? active : options.findIndex((o) => o.key === value);
+    for (let step = 1; step <= options.length; step++) {
+      const i = (from + step + options.length) % options.length;
+      if (options[i]!.name.toLowerCase().startsWith(letter)) {
+        if (open) show(i);
+        else onChange(options[i]!.key);
+        return;
+      }
+    }
+  }
 
   return (
     <div ref={root} className="relative">
-      <label htmlFor={id} className="label">
-        {label}
-      </label>
+      {!compact && (
+        <label htmlFor={id} className="label">
+          {label}
+        </label>
+      )}
+      {required && (
+        // Lets the browser's form check stop a save while nothing is chosen, pointing at the
+        // dropdown, like a required <select> does.
+        <input
+          tabIndex={-1}
+          aria-hidden="true"
+          required
+          value={current ? value : ""}
+          onChange={() => {}}
+          onFocus={() => button.current?.focus()}
+          className="pointer-events-none absolute bottom-0 left-4 h-px w-px opacity-0"
+        />
+      )}
       <button
         ref={button}
         id={id}
@@ -120,7 +168,9 @@ export function Picker<T extends string>({
         aria-expanded={open}
         aria-controls={listId}
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
-        className="field flex items-center justify-between gap-2 text-left"
+        aria-label={compact ? label : undefined}
+        aria-required={required || undefined}
+        className={`field flex items-center justify-between gap-2 text-left ${compact ? "w-auto whitespace-nowrap" : ""}`}
         style={current && optionStyle ? optionStyle(current.key) : undefined}
         onClick={() => (open ? close() : openList())}
         onKeyDown={(e) => {
@@ -139,10 +189,17 @@ export function Picker<T extends string>({
             close();
           } else if (e.key === "Tab" && open) {
             close();
+          } else if ((e.key === "Home" || e.key === "End") && open) {
+            e.preventDefault();
+            show(e.key === "Home" ? 0 : options.length - 1);
+          } else if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
+            typeAhead(e.key);
           }
         }}
       >
-        <span className="truncate">{current?.name ?? "Choose…"}</span>
+        <span className={`truncate ${current ? "" : "text-ink-soft"}`}>
+          {current?.name ?? placeholder}
+        </span>
         <svg viewBox="0 0 20 20" className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true">
           <path
             d="M5 8l5 5 5-5"
@@ -171,7 +228,7 @@ export function Picker<T extends string>({
                 id={`${listId}-${i}`}
                 role="option"
                 aria-selected={o.key === value}
-                className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 ${
+                className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 ${compact ? "whitespace-nowrap" : ""} ${
                   i === active ? "bg-pine/15" : ""
                 } ${o.key === value ? "font-bold" : ""}`}
                 style={optionStyle?.(o.key)}

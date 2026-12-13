@@ -17,6 +17,7 @@ import { RememberedLook } from "../RememberedLook";
 import { ParticipantClientProvider, type ParticipantClient } from "./client";
 import { Notice, ParticipantView } from "./ParticipantApp";
 import { Sep } from "../Sep";
+import { Picker } from "../admin/Picker";
 
 type Scenario =
   "pick" | "picked" | "coming-soon" | "not-in-draw" | "no-round" | "broken-link" | "late-join";
@@ -260,21 +261,17 @@ function StatesForm({
 
       {s.scenario === "coming-soon" && (
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="t-rsvp" className="label">
-              Their answer so far
-            </label>
-            <select
-              id="t-rsvp"
-              className="field"
-              value={s.rsvp ?? ""}
-              onChange={(e) => set("rsvp", (e.target.value || null) as RsvpStatus | null)}
-            >
-              <option value="">Hasn't answered</option>
-              <option value="joining">Joining</option>
-              <option value="skipping">Skipping for now</option>
-            </select>
-          </div>
+          <Picker
+            id="t-rsvp"
+            label="Their answer so far"
+            value={s.rsvp ?? ""}
+            options={[
+              { key: "", name: "Hasn't answered" },
+              { key: "joining", name: "Joining" },
+              { key: "skipping", name: "Skipping for now" },
+            ]}
+            onChange={(v) => set("rsvp", (v || null) as RsvpStatus | null)}
+          />
           <label className="flex cursor-pointer items-center gap-3 self-end pb-3">
             <input
               type="checkbox"
@@ -292,23 +289,13 @@ function StatesForm({
         <Field id="t-giftee" label="Giftee" value={s.giftee} onChange={(v) => set("giftee", v)} />
         <Field id="t-theme" label="Theme" value={s.theme} onChange={(v) => set("theme", v)} />
         <Field id="t-budget" label="Budget" value={s.budget} onChange={(v) => set("budget", v)} />
-        <div>
-          <label htmlFor="t-look" className="label">
-            Look
-          </label>
-          <select
-            id="t-look"
-            className="field"
-            value={s.look}
-            onChange={(e) => set("look", e.target.value)}
-          >
-            {looks.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Picker
+          id="t-look"
+          label="Look"
+          value={s.look}
+          options={looks.map((l) => ({ key: l.id, name: l.name }))}
+          onChange={(v) => set("look", v)}
+        />
         <div>
           <label htmlFor="t-parcels" className="label">
             Parcels on the table: {s.parcels}

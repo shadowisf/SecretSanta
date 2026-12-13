@@ -171,32 +171,31 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <select
-              aria-label="Filter by who made it"
-              className="field w-auto"
+            <Picker
+              id="theme-author-filter"
+              compact
+              label="Filter by who made it"
               value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-            >
-              <option value="">Anyone</option>
-              {authors.map((a) => (
-                <option key={a} value={a}>
-                  By {a}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Filter by gift"
-              className="field w-auto"
+              options={[
+                { key: "", name: "Anyone" },
+                ...authors.map((a) => ({ key: a, name: `By ${a}` })),
+              ]}
+              onChange={setAuthor}
+            />
+            <Picker
+              id="theme-gift-filter"
+              compact
+              label="Filter by gift"
               value={gift}
-              onChange={(e) => setGift(e.target.value)}
-            >
-              <option value="">Any gift</option>
-              {GIFT_OBJECTS.filter((o) => looks.some((l) => l.object === o.key)).map((o) => (
-                <option key={o.key} value={o.key}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
+              options={[
+                { key: "", name: "Any gift" },
+                ...GIFT_OBJECTS.filter((o) => looks.some((l) => l.object === o.key)).map((o) => ({
+                  key: o.key as string,
+                  name: o.name,
+                })),
+              ]}
+              onChange={setGift}
+            />
           </div>
           <ListCount shown={shownLooks.length} total={looks.length} />
           {shownLooks.length === 0 && <p className="mt-6 text-ink-soft">No themes match.</p>}

@@ -333,18 +333,14 @@ function RoundList({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <select
-            aria-label="Filter by status"
-            className="field w-auto"
+          <Picker
+            id="round-status-filter"
+            compact
+            label="Filter by status"
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            {STATUS_FILTERS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
+            options={STATUS_FILTERS.map((f) => ({ key: f.value, name: f.label }))}
+            onChange={setStatus}
+          />
           <GroupFilter value={groupFilter} onChange={setGroupFilter} />
         </div>
       )}
