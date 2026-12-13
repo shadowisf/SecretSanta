@@ -72,6 +72,7 @@ function fakeMe(s: Settings, looks: Look[]): MeResponse {
     canRsvp: false,
     canJoinLate: false,
     hasPhoto: false,
+    can: { sharePhotos: true, seeGallery: true, seeIdeas: true },
   };
   if (s.scenario === "no-round") return base;
   const round = {

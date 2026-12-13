@@ -255,11 +255,18 @@ function Round({ me, token }: { me: MeResponse; token: string }) {
               <GiftTag name={receiver.name} color={receiver.color} />
             </div>
             {/* After the zoom it's already in place (slid in during the reveal), so no entrance. */}
-            <AfterCard round={round} receiver={receiver} instant={justRevealed} />
-            <div className="mt-8">
-              <GiftPhoto token={token} gifteeName={receiver.name} hasPhoto={me.hasPhoto} />
-            </div>
-            <Gallery token={token} />
+            <AfterCard
+              round={round}
+              receiver={receiver}
+              instant={justRevealed}
+              showIdeas={me.can.seeIdeas}
+            />
+            {me.can.sharePhotos && (
+              <div className="mt-8">
+                <GiftPhoto token={token} gifteeName={receiver.name} hasPhoto={me.hasPhoto} />
+              </div>
+            )}
+            {me.can.seeGallery && <Gallery token={token} />}
           </section>
         ) : (
           <section key="table" ref={tableRef} aria-labelledby="pick-heading">
@@ -296,7 +303,7 @@ function Round({ me, token }: { me: MeResponse; token: string }) {
               </div>
               {/* The details card in its final place, hidden until it slides in with the zoom. */}
               <div ref={detailsRef} style={{ opacity: 0 }}>
-                <AfterCard round={round} receiver={receiver} instant />
+                <AfterCard round={round} receiver={receiver} instant showIdeas={me.can.seeIdeas} />
               </div>
             </div>
             <RisingCard

@@ -57,10 +57,18 @@ interface Props {
   delay?: number;
   /** Show it in place with no entrance (the reveal already slid it in; see RisingCard). */
   instant?: boolean;
+  /** Show the theme's gift ideas (the Super Admin can turn them off). */
+  showIdeas?: boolean;
 }
 
 /** Slides up after the reveal: the round details and a few gift ideas from the theme. */
-export function AfterCard({ round, receiver, delay = 0, instant = false }: Props) {
+export function AfterCard({
+  round,
+  receiver,
+  delay = 0,
+  instant = false,
+  showIdeas = true,
+}: Props) {
   const reduce = useReducedMotion();
   // The round's theme picks the gift ideas (its own heading and list).
   const ideas = round.look.ideas.length >= 3 ? round.look : DEFAULT_GIFT_IDEAS;
@@ -77,26 +85,32 @@ export function AfterCard({ round, receiver, delay = 0, instant = false }: Props
       <PaperCard className="px-6 pt-9 pb-7 sm:px-9" tape="var(--color-berry)" tilt={-0.6}>
         <RoundDetails round={round} />
 
-        <hr className="my-6 border-t-2 [border-style:var(--stitch)] border-ink/15" />
+        {showIdeas && (
+          <>
+            <hr className="my-6 border-t-2 [border-style:var(--stitch)] border-ink/15" />
 
-        <h2 className="font-hand text-center text-3xl font-bold">{ideas.ideasTitle}</h2>
-        {ideas.ideasIntro && (
-          <p className="mt-1 text-center text-sm text-ink-soft">{ideas.ideasIntro}</p>
+            <h2 className="font-hand text-center text-3xl font-bold">{ideas.ideasTitle}</h2>
+            {ideas.ideasIntro && (
+              <p className="mt-1 text-center text-sm text-ink-soft">{ideas.ideasIntro}</p>
+            )}
+            <ul className="mt-4 grid gap-3 sm:grid-cols-3">
+              {ideasFor(receiver.name, ideas.ideas).map((idea, i) => (
+                <li
+                  key={idea}
+                  // Bullets sit level with the first line when an idea wraps.
+                  className="flex items-start gap-3 rounded-xl border-2 [border-style:var(--stitch)] border-ink/20 bg-well/50 px-4 py-3 font-semibold"
+                >
+                  <Bullet
+                    color={
+                      ["var(--color-berry)", "var(--color-pine)", "var(--color-mustard)"][i % 3]!
+                    }
+                  />
+                  {idea}
+                </li>
+              ))}
+            </ul>
+          </>
         )}
-        <ul className="mt-4 grid gap-3 sm:grid-cols-3">
-          {ideasFor(receiver.name, ideas.ideas).map((idea, i) => (
-            <li
-              key={idea}
-              // Bullets sit level with the first line when an idea wraps.
-              className="flex items-start gap-3 rounded-xl border-2 [border-style:var(--stitch)] border-ink/20 bg-well/50 px-4 py-3 font-semibold"
-            >
-              <Bullet
-                color={["var(--color-berry)", "var(--color-pine)", "var(--color-mustard)"][i % 3]!}
-              />
-              {idea}
-            </li>
-          ))}
-        </ul>
       </PaperCard>
 
       <p className="text-center font-semibold text-ink/80">
