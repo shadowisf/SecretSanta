@@ -69,18 +69,14 @@ export function ThemeShowcase({ look }: { look: Look }) {
   return (
     <LookContext.Provider value={look}>
       <ParticipantClientProvider value={previewClient}>
-        <div
-          className="relative space-y-12 overflow-hidden rounded-2xl bg-kraft p-4 text-ink sm:p-8"
-          style={lookStyle(look)}
-        >
-          <Snowfall contained />
-          <Screen title="Picking a gift">
+        <div className="space-y-8">
+          <Screen look={look} title="Picking a gift">
             <PickingScreen round={round} />
           </Screen>
-          <Screen title="Coming soon">
+          <Screen look={look} title="Coming soon">
             <ComingSoon me={draftMe} token="preview" />
           </Screen>
-          <Screen title="The reveal">
+          <Screen look={look} title="The reveal">
             <div className="mx-auto w-64 sm:w-72">
               <GiftTag name="Les" color={PERSON_COLORS[3]} />
             </div>
@@ -92,13 +88,26 @@ export function ThemeShowcase({ look }: { look: Look }) {
   );
 }
 
-function Screen({ title, children }: { title: string; children: React.ReactNode }) {
+/** One screen in its own frame, with its name above it, so the screens read as separate pages. */
+function Screen({
+  look,
+  title,
+  children,
+}: {
+  look: Look;
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="relative">
-      <p className="mb-4 text-center text-xs font-bold tracking-widest text-ink-soft uppercase">
-        {title}
-      </p>
-      {children}
+    <section>
+      <p className="label mb-2">{title}</p>
+      <div
+        className="relative overflow-hidden rounded-2xl bg-kraft p-4 text-ink shadow-[0_8px_20px_-12px_rgb(var(--shadow-tint)/0.5)] sm:p-8"
+        style={lookStyle(look)}
+      >
+        <Snowfall contained />
+        <div className="relative">{children}</div>
+      </div>
     </section>
   );
 }

@@ -284,22 +284,6 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
               Every screen people see in this theme, with sample details.
             </p>
             <ThemeShowcase look={showing} />
-            {session.can("manageThemes") && (
-              <div className="mt-6 flex justify-end">
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={() => {
-                    const look = showing;
-                    setShowing(null);
-                    setEditing(look);
-                  }}
-                >
-                  <PencilIcon />
-                  Edit theme
-                </button>
-              </div>
-            )}
           </>
         )}
       </Modal>
