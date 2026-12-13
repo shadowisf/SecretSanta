@@ -45,7 +45,7 @@ import { Sep } from "../Sep";
 import { beforeDraw, isLive, ROUND_STATUS } from "./status";
 
 /** What the Rounds tab is showing: the list, the new-round form, or one round's details. */
-type View = { kind: "list" } | { kind: "new" } | { kind: "round"; id: string };
+type View = { kind: "list" } | { kind: "round"; id: string };
 
 /** What an action can hand back: a message to show and/or a view to move to. */
 type ActionResult = { message?: string; view?: View } | void;
@@ -71,6 +71,7 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
   const [busy, setBusy] = useState(false);
   // A round being edited from the list's pencil button.
   const [editingFromList, setEditingFromList] = useState<AdminRound | null>(null);
+  const [creating, setCreating] = useState(false);
 
   const report = useCallback(
     (err: unknown) => {
@@ -190,35 +191,39 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
           }
           onNew={() => {
             setError("");
-            setView({ kind: "new" });
+            setCreating(true);
           }}
         />
       )}
 
-      {view.kind === "new" && (
-        <>
-          <h2 className="font-hand text-4xl font-bold">Start a new round</h2>
-          <p className="mt-1 mb-5 text-ink-soft">
-            Participants see a &ldquo;coming soon&rdquo; page with these details until you draw
-            names.
-          </p>
-          <RoundForm
-            submitLabel="Create round"
-            onSubmit={(body) =>
-              act(async () => {
-                const { round } = await api<{ round: AdminRound }>("/admin/rounds", {
-                  method: "POST",
-                  body,
-                });
-                return {
-                  view: { kind: "round", id: round.id },
-                  message: "Round created. People can now say if they're joining on their links.",
-                };
-              })
-            }
-          />
-        </>
-      )}
+      {/* Starting a round happens in a modal, over the list. */}
+      <Modal open={creating} wide title="Start a new round" onClose={() => setCreating(false)}>
+        {creating && (
+          <>
+            <p className="mb-5 text-ink-soft">
+              Participants see a &ldquo;coming soon&rdquo; page with these details until you draw
+              names.
+            </p>
+            <RoundForm
+              submitLabel="Create round"
+              onCancel={() => setCreating(false)}
+              onSubmit={(body) =>
+                act(async () => {
+                  const { round } = await api<{ round: AdminRound }>("/admin/rounds", {
+                    method: "POST",
+                    body,
+                  });
+                  setCreating(false);
+                  return {
+                    view: { kind: "round", id: round.id },
+                    message: "Round created. People can now say if they're joining on their links.",
+                  };
+                })
+              }
+            />
+          </>
+        )}
+      </Modal>
 
       <Modal
         open={editingFromList !== null}
