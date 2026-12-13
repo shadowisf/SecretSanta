@@ -13,11 +13,8 @@ import {
   Quicksand,
   Sniglet,
 } from "next/font/google";
-import { InitialLook } from "@/components/InitialLook";
 import { Snowfall } from "@/components/Snowfall";
 import { LOOK_BOOT_SCRIPT } from "@/lib/lookBoot";
-import { lookStyle } from "@/lib/lookVars";
-import { getCurrentLook } from "@/lib/serverLook";
 import "./globals.css";
 
 const caveat = Caveat({ subsets: ["latin"], weight: ["500", "700"], variable: "--font-caveat" });
@@ -78,25 +75,18 @@ export const viewport: Viewport = {
 // Every page is drawn in the current theme, which can change at any time, so render per request.
 export const dynamic = "force-dynamic";
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  // The current theme goes straight into the HTML, so the first paint is already right: no flash
-  // of an older theme, even just after the organizer changed it.
-  const look = await getCurrentLook();
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   // Browser extensions often add classes to <html>; don't warn about those hydration diffs.
+  // Participant and admin pages bring their own group's theme (see components/ThemedPage); other
+  // pages paint in the last theme this browser saw.
   return (
-    <html
-      lang="en"
-      className={fontVariables}
-      style={look ? lookStyle(look) : undefined}
-      suppressHydrationWarning
-    >
+    <html lang="en" className={fontVariables} suppressHydrationWarning>
       <head>
-        {/* Only if the theme couldn't be fetched: paint the last one this browser showed. */}
-        {!look && <script dangerouslySetInnerHTML={{ __html: LOOK_BOOT_SCRIPT }} />}
+        <script dangerouslySetInnerHTML={{ __html: LOOK_BOOT_SCRIPT }} />
       </head>
       <body>
         <Snowfall />
-        <InitialLook look={look}>{children}</InitialLook>
+        {children}
       </body>
     </html>
   );
