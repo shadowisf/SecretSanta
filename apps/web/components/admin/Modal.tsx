@@ -70,10 +70,15 @@ export function Modal({
       }}
       // Wide modals (forms with a live preview) sit near the top instead of centered: when their
       // content changes height, everything above the change stays exactly where it is.
-      className={`modal w-[calc(100%-2rem)] ${wide ? "mx-auto mt-[4dvh] mb-auto max-h-[92dvh] max-w-3xl" : "m-auto max-w-lg"} rounded-2xl bg-transparent p-0 backdrop:bg-ink/50`}
+      // The dialog itself never scrolls (its scrollbar would sit outside the card); the card's body
+      // does, inside the card.
+      className={`modal w-[calc(100%-2rem)] max-h-none overflow-visible ${wide ? "mx-auto mt-[4dvh] mb-auto max-w-3xl" : "m-auto max-w-lg"} rounded-2xl bg-transparent p-0 backdrop:bg-ink/50`}
     >
-      <div className="paper-card px-6 pt-8 pb-6 sm:px-8">
-        <div className="relative flex items-start justify-between gap-4">
+      <div
+        className={`paper-card flex flex-col overflow-hidden ${wide ? "max-h-[92dvh]" : "max-h-[calc(100dvh-2rem)]"}`}
+      >
+        {/* The title row stays put; everything under it scrolls. */}
+        <div className="relative flex shrink-0 items-start justify-between gap-4 px-6 pt-8 sm:px-8">
           <h2 className="font-hand text-4xl leading-none font-bold">{title}</h2>
           <button
             type="button"
@@ -84,7 +89,9 @@ export function Modal({
             <XIcon className="h-5 w-5" />
           </button>
         </div>
-        <div className="relative mt-5">{showContent && (open ? children : lastContent)}</div>
+        <div className="relative min-h-0 overflow-y-auto px-6 pt-5 pb-6 [scrollbar-width:thin] sm:px-8">
+          {showContent && (open ? children : lastContent)}
+        </div>
       </div>
     </dialog>
   );
