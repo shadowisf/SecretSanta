@@ -362,11 +362,12 @@ function RoundList({
                 className="flex min-w-0 flex-1 items-center justify-between gap-4 rounded-2xl p-4 text-left"
               >
                 <span className="min-w-0">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="font-hand text-3xl leading-none font-bold">
-                      {roundName(r.label)}
-                    </span>
+                  {/* The group sits above the title (shown to the Super Admin only). */}
+                  <span className="mb-1.5 block empty:hidden">
                     <GroupBadge groupId={r.groupId} />
+                  </span>
+                  <span className="font-hand block text-3xl leading-none font-bold">
+                    {roundName(r.label)}
                   </span>
                   <span className="mt-1 block text-sm text-ink-soft">
                     {r.theme}

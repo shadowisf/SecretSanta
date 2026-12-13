@@ -6,6 +6,7 @@ import { PaperCard, TapeLabel } from "../Craft";
 import { LogInIcon } from "../Icons";
 
 export function LoginForm({ onLoggedIn }: { onLoggedIn: () => void }) {
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -15,7 +16,7 @@ export function LoginForm({ onLoggedIn }: { onLoggedIn: () => void }) {
     setBusy(true);
     setError("");
     try {
-      await api("/admin/login", { method: "POST", body: { password } });
+      await api("/admin/login", { method: "POST", body: { username, password } });
       onLoggedIn();
     } catch (err) {
       setError(errorMessage(err));
@@ -31,8 +32,22 @@ export function LoginForm({ onLoggedIn }: { onLoggedIn: () => void }) {
             <TapeLabel>Organizer</TapeLabel>
             <h1 className="font-hand mt-3 text-5xl font-bold">Santa's Workshop</h1>
           </div>
-          <label htmlFor="password" className="label mt-6">
-            Admin password
+          <label htmlFor="username" className="label mt-6">
+            Username
+          </label>
+          <input
+            id="username"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="field"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            required
+            autoFocus
+          />
+          <label htmlFor="password" className="label mt-4">
+            Password
           </label>
           <input
             id="password"
@@ -42,14 +57,17 @@ export function LoginForm({ onLoggedIn }: { onLoggedIn: () => void }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
-            autoFocus
           />
           {error && (
             <p role="alert" className="mt-3 font-bold text-berry">
               {error}
             </p>
           )}
-          <button type="submit" className="btn-primary mt-5 w-full" disabled={busy || !password}>
+          <button
+            type="submit"
+            className="btn-primary mt-5 w-full"
+            disabled={busy || !username || !password}
+          >
             <LogInIcon />
             {busy ? "Checking…" : "Log in"}
           </button>

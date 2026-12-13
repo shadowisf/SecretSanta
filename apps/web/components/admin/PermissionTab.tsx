@@ -48,7 +48,7 @@ export function PermissionTab({ onError }: { onError: (err: unknown) => void }) 
   const shownAdmins = (admins ?? []).filter(
     (a) =>
       (!groupFilter || a.groupId === groupFilter) &&
-      a.name.toLowerCase().includes(search.trim().toLowerCase()),
+      `${a.name} ${a.username}`.toLowerCase().includes(search.trim().toLowerCase()),
   );
 
   /** Flips one permission and saves straight away. */
@@ -69,13 +69,14 @@ export function PermissionTab({ onError }: { onError: (err: unknown) => void }) 
     <div>
       <h2 className="font-hand text-4xl font-bold">Permission</h2>
       <p className="mt-1 text-ink-soft">
-        Admin accounts, and what admins and givers are allowed to do. Each admin runs one group and
-        only sees its people, rounds and photos. You can always do everything.
+        Admin accounts, and what admins and givers are allowed to do. Each admin signs in with their
+        own username and password, runs one group and only sees its people, rounds and photos. You
+        sign in as &ldquo;santa&rdquo; and can always do everything.
       </p>
       <div className="mt-4">
         <button type="button" className="btn-primary" onClick={() => setAdding(true)}>
           <PlusIcon />
-          Add admin
+          Add
         </button>
       </div>
 
@@ -138,6 +139,7 @@ export function PermissionTab({ onError }: { onError: (err: unknown) => void }) 
               >
                 <span>
                   <span className="font-bold">{a.name}</span>
+                  <span className="ml-1.5 text-sm text-ink-soft">@{a.username}</span>
                   <span className="ml-2 inline-block rounded-full bg-ink/10 px-2.5 py-0.5 text-xs font-bold text-ink/75">
                     {groupName(a.groupId)}
                   </span>
@@ -148,11 +150,12 @@ export function PermissionTab({ onError }: { onError: (err: unknown) => void }) 
                 <span className="flex items-center gap-2">
                   <button
                     type="button"
-                    className="btn-ghost min-h-9 px-4 py-1 text-sm"
+                    aria-label={`Edit ${a.name}`}
+                    title={`Edit ${a.name}`}
+                    className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-ink-soft hover:bg-ink/5 hover:text-ink"
                     onClick={() => setEditing(a)}
                   >
-                    <PencilIcon />
-                    Edit
+                    <PencilIcon className="h-5 w-5" />
                   </button>
                   <ConfirmButton
                     className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-berry hover:bg-berry/10"
@@ -248,6 +251,7 @@ function AdminForm({
   onCancel: () => void;
 }) {
   const [name, setName] = useState(admin?.name ?? "");
+  const [username, setUsername] = useState(admin?.username ?? "");
   const [groupId, setGroupId] = useState("");
   const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);
@@ -262,10 +266,13 @@ function AdminForm({
           if (admin) {
             await api(`/admin/admins/${admin.id}`, {
               method: "PATCH",
-              body: password ? { name, password } : { name },
+              body: password ? { name, username, password } : { name, username },
             });
           } else {
-            await api("/admin/admins", { method: "POST", body: { name, groupId, password } });
+            await api("/admin/admins", {
+              method: "POST",
+              body: { name, username, groupId, password },
+            });
           }
           await onSaved(name.trim());
         } catch (err) {
@@ -294,6 +301,27 @@ function AdminForm({
           </p>
         </div>
         <div>
+          <label htmlFor="admin-username" className="label">
+            Username
+          </label>
+          <input
+            id="admin-username"
+            className="field"
+            required
+            minLength={3}
+            maxLength={30}
+            pattern="[A-Za-z0-9._-]+"
+            autoCapitalize="none"
+            spellCheck={false}
+            autoComplete="off"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+          <p className="mt-1 text-xs text-ink-soft">
+            What they sign in with: 3 to 30 letters, numbers, dots, dashes or underscores.
+          </p>
+        </div>
+        <div>
           <label htmlFor="admin-password" className="label">
             {admin ? "New password (leave empty to keep it)" : "Password"}
           </label>
@@ -308,8 +336,7 @@ function AdminForm({
             onChange={(e) => setPassword(e.target.value)}
           />
           <p className="mt-1 text-xs text-ink-soft">
-            At least 8 characters, different from yours and every other admin&rsquo;s. Share it with
-            them privately.
+            At least 8 characters. Share their username and password with them privately.
           </p>
         </div>
       </div>
