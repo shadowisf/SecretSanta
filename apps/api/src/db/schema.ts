@@ -20,16 +20,25 @@ export const groups = sqliteTable("groups", {
 });
 
 /**
- * Admins of one group each. They sign in with their own password (the Super Admin uses
- * ADMIN_PASSWORD). Only a keyed hash of the password is stored (see lib/admins.ts).
+ * Admins of one group each. They sign in with a username and their own password (the Super Admin
+ * with "santa" and ADMIN_PASSWORD). Passwords are only ever stored hashed.
  */
 export const admins = sqliteTable("admins", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
+  /** What they sign in with (lowercase, unique; "santa" is the Super Admin's). */
+  username: text("username").notNull().unique(),
   groupId: text("group_id")
     .notNull()
     .references(() => groups.id),
-  passwordKey: text("password_key").notNull().unique(),
+  /** PBKDF2-SHA256 of the password with a per-admin salt (see lib/passwords.ts). */
+  passwordHash: text("password_hash"),
+  passwordSalt: text("password_salt"),
+  /**
+   * The older keyed hash, for admins made before usernames existed. Replaced by passwordHash the
+   * first time they sign in.
+   */
+  passwordKey: text("password_key"),
   createdAt: integer("created_at").notNull(),
 });
 

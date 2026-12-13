@@ -182,6 +182,8 @@ export interface Group {
 export interface AdminAccount {
   id: string;
   name: string;
+  /** What they sign in with. */
+  username: string;
   groupId: string;
   createdAt: number;
 }

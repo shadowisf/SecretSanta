@@ -56,7 +56,10 @@ async function json<T>(res: Response | Promise<Response>, status = 200): Promise
 }
 
 async function login(): Promise<string> {
-  const res = await call("/santa/admin/login", { method: "POST", body: { password: PASSWORD } });
+  const res = await call("/santa/admin/login", {
+    method: "POST",
+    body: { username: "santa", password: PASSWORD },
+  });
   expect(res.status).toBe(200);
   return res.headers.get("Set-Cookie")!.split(";")[0]!;
 }
@@ -139,8 +142,14 @@ describe("admin auth", () => {
   });
 
   it("rejects a wrong password and accepts the right one with a secure cookie", async () => {
-    await json(call("/santa/admin/login", { method: "POST", body: { password: "nope" } }), 401);
-    const res = await call("/santa/admin/login", { method: "POST", body: { password: PASSWORD } });
+    await json(
+      call("/santa/admin/login", { method: "POST", body: { username: "santa", password: "nope" } }),
+      401,
+    );
+    const res = await call("/santa/admin/login", {
+      method: "POST",
+      body: { username: "santa", password: PASSWORD },
+    });
     expect(res.status).toBe(200);
     const setCookie = res.headers.get("Set-Cookie")!;
     expect(setCookie).toMatch(/^santa_admin=/);
@@ -170,7 +179,7 @@ describe("admin auth", () => {
 
   it("locks out an IP after 5 failed logins for 15 minutes", async () => {
     const attempt = (password: string, ip = "198.51.100.7") =>
-      call("/santa/admin/login", { method: "POST", body: { password }, ip });
+      call("/santa/admin/login", { method: "POST", body: { username: "santa", password }, ip });
     for (let i = 0; i < 5; i++) expect((await attempt("wrong")).status).toBe(401);
     expect((await attempt(PASSWORD)).status).toBe(429);
     // Another IP is unaffected.
@@ -709,26 +718,28 @@ describe("a full round", () => {
       }),
       201,
     );
-    // Admin passwords must be unique and can't be the Super Admin's.
-    await json(
+    const addAdmin = (body: Record<string, string>) =>
       call("/santa/admin/admins", {
         method: "POST",
-        body: { name: "Mia", groupId: group.id, password: env.ADMIN_PASSWORD },
+        body: { name: "Mia", groupId: group.id, password: "mia-secret-1", ...body },
         cookie: superCookie,
-      }),
-      409,
-    );
+      });
+    // "santa" is the Super Admin's; usernames are unique.
+    await json(addAdmin({ username: "santa" }), 400);
+    await json(addAdmin({ username: "Mia" }), 201); // stored as "mia"
+    await json(addAdmin({ username: "mia", name: "Other Mia" }), 409);
+    // Signing in needs the right username and password.
     await json(
-      call("/santa/admin/admins", {
+      call("/santa/admin/login", {
         method: "POST",
-        body: { name: "Mia", groupId: group.id, password: "mia-secret-1" },
-        cookie: superCookie,
+        body: { username: "mia", password: "wrong-password" },
+        ip: "203.0.113.9",
       }),
-      201,
+      401,
     );
     const res = await call("/santa/admin/login", {
       method: "POST",
-      body: { password: "mia-secret-1" },
+      body: { username: "MIA", password: "mia-secret-1" },
       ip: "203.0.113.9",
     });
     expect(res.status).toBe(200);
@@ -850,6 +861,54 @@ describe("a full round", () => {
     await json(call(`/santa/admin/looks/${copy.id}`, { method: "DELETE", cookie: miaCookie }));
   });
 
+  it("still lets admins made before usernames sign in, and upgrades their password", async () => {
+    // An admin stored the old way: only a keyed hash of the password, no salted hash yet.
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(env.SESSION_SECRET),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const sig = new Uint8Array(
+      await crypto.subtle.sign(
+        "HMAC",
+        key,
+        new TextEncoder().encode("admin-password:old-secret-1"),
+      ),
+    );
+    const legacyKey = btoa(String.fromCharCode(...sig))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+    await env.DB.prepare(
+      "INSERT INTO admins (id, name, username, group_id, password_key, created_at) VALUES ('old-admin', 'Old Admin', 'oldadmin', 'furchild', ?, 0)",
+    )
+      .bind(legacyKey)
+      .run();
+
+    const signIn = (password: string) =>
+      call("/santa/admin/login", {
+        method: "POST",
+        body: { username: "oldadmin", password },
+        ip: "203.0.113.30",
+      });
+    expect((await signIn("old-secret-1")).status).toBe(200);
+    const row = await env.DB.prepare(
+      "SELECT password_hash, password_salt, password_key FROM admins WHERE id = 'old-admin'",
+    ).first<{
+      password_hash: string | null;
+      password_salt: string | null;
+      password_key: string | null;
+    }>();
+    expect(row).toMatchObject({ password_key: null });
+    expect(row!.password_hash).toBeTruthy();
+    expect(row!.password_salt).toBeTruthy();
+    // Same password still works after the upgrade; a wrong one doesn't.
+    expect((await signIn("old-secret-1")).status).toBe(200);
+    expect((await signIn("wrong-secret")).status).toBe(401);
+  });
+
   it("lets the Super Admin decide what admins and givers may do", async () => {
     const superCookie = await login();
     const { group } = await json<{ group: { id: string } }>(
@@ -859,14 +918,14 @@ describe("a full round", () => {
     await json(
       call("/santa/admin/admins", {
         method: "POST",
-        body: { name: "Kai", groupId: group.id, password: "kai-secret-1" },
+        body: { name: "Kai", username: "kai", groupId: group.id, password: "kai-secret-1" },
         cookie: superCookie,
       }),
       201,
     );
     const res = await call("/santa/admin/login", {
       method: "POST",
-      body: { password: "kai-secret-1" },
+      body: { username: "kai", password: "kai-secret-1" },
       ip: "203.0.113.20",
     });
     const kai = res.headers.get("Set-Cookie")!.split(";")[0]!;

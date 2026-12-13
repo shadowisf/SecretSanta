@@ -4,8 +4,19 @@ const name = z.string().trim().min(1, "Name is required").max(60, "Name is too l
 const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Color must look like #AABBCC");
 
 export const loginSchema = z.object({
+  username: z.string().trim().min(1, "Username is required").max(60),
   password: z.string().min(1, "Password is required").max(200),
 });
+
+/** The Super Admin's username (their password is ADMIN_PASSWORD). */
+export const SUPER_ADMIN_USERNAME = "santa";
+
+const username = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9._-]{3,30}$/, "Usernames are 3–30 letters, numbers, dots, dashes or underscores")
+  .refine((u) => u !== SUPER_ADMIN_USERNAME, "That username is taken");
 
 /** Which group something is created in (Super Admin only; admins always use their own). */
 const groupId = z.string().trim().min(1).max(60);
@@ -74,6 +85,7 @@ export const createGroupSchema = z.object({
 
 export const createAdminSchema = z.object({
   name: z.string().trim().min(1, "Give the admin a name").max(60),
+  username,
   groupId,
   password: adminPassword,
 });
@@ -81,6 +93,7 @@ export const createAdminSchema = z.object({
 export const updateAdminSchema = z
   .object({
     name: z.string().trim().min(1).max(60).optional(),
+    username: username.optional(),
     password: adminPassword.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");

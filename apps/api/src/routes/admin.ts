@@ -15,6 +15,7 @@ import {
   DEFAULT_LOOK_ID,
   lookInputSchema,
   loginSchema,
+  SUPER_ADMIN_USERNAME,
   PERSON_COLORS,
   redrawSchema,
   updatePersonSchema,
@@ -43,6 +44,7 @@ import { fail, parseJson } from "../lib/http";
 import { clearFailedLogins, isLoginBlocked, recordFailedLogin } from "../lib/rateLimit";
 import { listLooks, lookExists, toLook } from "../lib/looks";
 import { adminMay, getPermissions, requirePermission, savePermissions } from "../lib/permissions";
+import { hashPassword, verifyPassword, wasteTime } from "../lib/passwords";
 import { photoResponse } from "../lib/photos";
 import { getAdminRound, getOpenRound, getRoundOr404, listRounds, performDraw } from "../lib/rounds";
 import { assertGroup, groupScope, requireSuper, targetGroup } from "../lib/access";
@@ -68,25 +70,43 @@ adminRoutes.post("/login", async (c) => {
   if (await isLoginBlocked(db, ip, now)) {
     fail(429, "Too many wrong passwords. Try again in 15 minutes.");
   }
-  const { password } = await parseJson(c, loginSchema);
+  const { username, password } = await parseJson(c, loginSchema);
   const expected = c.env.ADMIN_PASSWORD;
   if (!expected) fail(500, "The server isn't configured yet (missing ADMIN_PASSWORD)");
+  const secret = c.env.SESSION_SECRET ?? "";
 
-  // The Super Admin's password is ADMIN_PASSWORD; each admin has their own (stored as a keyed hash).
+  // The Super Admin is "santa" with ADMIN_PASSWORD; each admin has their own username and password.
   let who: AdminIdentity | null = null;
-  if (await timingSafeEqualStrings(password, expected)) {
-    who = SUPER_ADMIN;
+  const name = username.toLowerCase();
+  if (name === SUPER_ADMIN_USERNAME) {
+    if (await timingSafeEqualStrings(password, expected)) who = SUPER_ADMIN;
   } else {
-    const admin = await db
-      .select()
-      .from(admins)
-      .where(eq(admins.passwordKey, await adminPasswordKey(c, password)))
-      .get();
-    if (admin) who = { role: "admin", adminId: admin.id, groupId: admin.groupId, name: admin.name };
+    const admin = await db.select().from(admins).where(eq(admins.username, name)).get();
+    if (!admin) {
+      await wasteTime(secret, password); // same work either way, so usernames can't be probed
+    } else if (admin.passwordHash && admin.passwordSalt) {
+      if (
+        await verifyPassword(secret, password, {
+          passwordHash: admin.passwordHash,
+          passwordSalt: admin.passwordSalt,
+        })
+      ) {
+        who = { role: "admin", adminId: admin.id, groupId: admin.groupId, name: admin.name };
+      }
+    } else if (admin.passwordKey) {
+      // Made before usernames: check the older keyed hash once, then switch to the salted one.
+      if (await timingSafeEqualStrings(await adminPasswordKey(c, password), admin.passwordKey)) {
+        await db
+          .update(admins)
+          .set({ ...(await hashPassword(secret, password)), passwordKey: null })
+          .where(eq(admins.id, admin.id));
+        who = { role: "admin", adminId: admin.id, groupId: admin.groupId, name: admin.name };
+      }
+    }
   }
   if (!who) {
     await recordFailedLogin(db, ip, now);
-    fail(401, "That password isn't right.");
+    fail(401, "That username or password isn't right.");
   }
   await clearFailedLogins(db, ip);
   await startSession(c, who);
@@ -152,9 +172,14 @@ adminRoutes.patch("/groups/:id", async (c) => {
   return c.json({ group: { id, name } });
 });
 
+/** A "that value already exists" database error (Drizzle wraps D1's in `cause`). */
+const isUniqueError = (err: unknown) =>
+  /UNIQUE/i.test(`${String(err)} ${String((err as { cause?: unknown })?.cause ?? "")}`);
+
 const adminAccountColumns = {
   id: admins.id,
   name: admins.name,
+  username: admins.username,
   groupId: admins.groupId,
   createdAt: admins.createdAt,
 };
@@ -168,14 +193,6 @@ adminRoutes.get("/admins", async (c) => {
   return c.json({ admins: list });
 });
 
-/** Admin passwords must differ from the Super Admin's and from every other admin's. */
-async function passwordKeyFor(c: Context<AppEnv>, password: string) {
-  if (await timingSafeEqualStrings(password, c.env.ADMIN_PASSWORD ?? "")) {
-    fail(409, "That password is already in use. Pick a different one.");
-  }
-  return adminPasswordKey(c, password);
-}
-
 adminRoutes.post("/admins", async (c) => {
   requireSuper(c);
   const db = c.var.db;
@@ -186,14 +203,13 @@ adminRoutes.post("/admins", async (c) => {
     await db.insert(admins).values({
       id,
       name: input.name,
+      username: input.username,
       groupId,
-      passwordKey: await passwordKeyFor(c, input.password),
+      ...(await hashPassword(c.env.SESSION_SECRET ?? "", input.password)),
       createdAt: Date.now(),
     });
   } catch (err) {
-    if (String(err).includes("UNIQUE")) {
-      fail(409, "That password is already in use. Pick a different one.");
-    }
+    if (isUniqueError(err)) fail(409, "That username is taken. Pick another one.");
     throw err;
   }
   const admin = await db.select(adminAccountColumns).from(admins).where(eq(admins.id, id)).get();
@@ -205,15 +221,18 @@ adminRoutes.patch("/admins/:id", async (c) => {
   const db = c.var.db;
   const id = c.req.param("id");
   const input = await parseJson(c, updateAdminSchema);
-  const changes: { name?: string; passwordKey?: string } = {};
+  const changes: Partial<typeof admins.$inferInsert> = {};
   if (input.name) changes.name = input.name;
-  if (input.password) changes.passwordKey = await passwordKeyFor(c, input.password);
+  if (input.username) changes.username = input.username;
+  if (input.password) {
+    Object.assign(changes, await hashPassword(c.env.SESSION_SECRET ?? "", input.password), {
+      passwordKey: null,
+    });
+  }
   try {
     await db.update(admins).set(changes).where(eq(admins.id, id));
   } catch (err) {
-    if (String(err).includes("UNIQUE")) {
-      fail(409, "That password is already in use. Pick a different one.");
-    }
+    if (isUniqueError(err)) fail(409, "That username is taken. Pick another one.");
     throw err;
   }
   const admin = await db.select(adminAccountColumns).from(admins).where(eq(admins.id, id)).get();
