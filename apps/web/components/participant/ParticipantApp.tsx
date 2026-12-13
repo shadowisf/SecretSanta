@@ -14,6 +14,7 @@ import { RememberedLook } from "../RememberedLook";
 import { ParcelArt } from "../ParcelArt";
 import { AfterCard } from "./AfterCard";
 import { ComingSoon } from "./ComingSoon";
+import { Gallery, GiftPhoto } from "./GiftPhotos";
 import { RisingCard } from "./RisingCard";
 import { useParticipantClient } from "./client";
 import { ParcelTable, type PickPhase } from "./ParcelTable";
@@ -128,10 +129,19 @@ function ParticipantScreen({
         title={`Hi ${me.person.name}!`}
         body="The next Secret Santa round is coming soon. When the organizer draws names, your gift will be waiting right here, on this same link."
         sleeping
+        footer={<Gallery token={token} />}
       />
     );
   }
-  if (me.round.status === "draft") return <ComingSoon me={me} token={token} />;
+  if (me.round.status === "draft") {
+    return (
+      <>
+        <ComingSoon me={me} token={token} />
+        {/* last round's gifts, while the next one is coming up */}
+        <Gallery token={token} />
+      </>
+    );
+  }
   if (!me.participating && me.canJoinLate) {
     return <LateJoin me={me} token={token} onJoined={onJoined} />;
   }
@@ -246,6 +256,10 @@ function Round({ me, token }: { me: MeResponse; token: string }) {
             </div>
             {/* After the zoom it's already in place (slid in during the reveal), so no entrance. */}
             <AfterCard round={round} receiver={receiver} instant={justRevealed} />
+            <div className="mt-8">
+              <GiftPhoto token={token} gifteeName={receiver.name} hasPhoto={me.hasPhoto} />
+            </div>
+            <Gallery token={token} />
           </section>
         ) : (
           <section key="table" ref={tableRef} aria-labelledby="pick-heading">
@@ -413,11 +427,14 @@ export function Notice({
   body,
   action,
   sleeping = false,
+  footer,
 }: {
   title: string;
   body: string;
   action?: React.ReactNode;
   sleeping?: boolean;
+  /** Shown below the card (e.g. last round's gift photos). */
+  footer?: React.ReactNode;
 }) {
   return (
     <div className="pt-10">
@@ -434,6 +451,7 @@ export function Notice({
         <p className="mt-4 text-lg">{body}</p>
         {action && <div className="mt-6">{action}</div>}
       </PaperCard>
+      {footer}
     </div>
   );
 }

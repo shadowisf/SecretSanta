@@ -65,6 +65,22 @@ export const ShuffleIcon = (p: IconProps) => (
 );
 
 /** Re-draw, new link, try again. */
+export const UsersIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="9" cy="8" r="3.2" />
+    <path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" />
+    <circle cx="17" cy="9" r="2.4" />
+    <path d="M15.5 14.2c2.4-.4 4.4 1.1 5 4.3" />
+  </Icon>
+);
+
+export const CameraIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+    <circle cx="12" cy="13" r="3.5" />
+  </Icon>
+);
+
 /** A curved arrow turning back: undo, go back a step. */
 export const UndoIcon = (p: IconProps) => (
   <Icon {...p}>

@@ -71,6 +71,7 @@ function fakeMe(s: Settings, looks: Look[]): MeResponse {
     rsvp: null,
     canRsvp: false,
     canJoinLate: false,
+    hasPhoto: false,
   };
   if (s.scenario === "no-round") return base;
   const round = {
@@ -142,6 +143,16 @@ export function TestPlayground() {
         await wait(300);
         return { rsvp: joining ? "joining" : "skipping" };
       },
+      // Photos stay in this browser tab (nothing is saved).
+      uploadPhoto: async (_token, photo) => {
+        await wait(300);
+        return URL.createObjectURL(photo);
+      },
+      removePhoto: async () => {
+        await wait(200);
+      },
+      photoUrl: () => "",
+      gallery: async () => ({ round: null, items: [] }),
       // Joining late: now in the draw, straight to the table.
       join: async () => {
         await wait(300);
