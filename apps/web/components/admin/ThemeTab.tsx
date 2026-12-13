@@ -24,6 +24,7 @@ import { CheckIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from "../Icons";
 import { ParcelArt } from "../ParcelArt";
 import { ConfirmButton } from "./ConfirmButton";
 import { ThemePreview } from "./ThemePreview";
+import { ThemeShowcase } from "./ThemeShowcase";
 import { Picker } from "./Picker";
 import { Modal } from "./Modal";
 import { useAdminSession } from "./session";
@@ -53,6 +54,8 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
   const [error, setError] = useState("");
   // The look being edited ("new" for a new one).
   const [editing, setEditing] = useState<Look | "new" | null>(null);
+  // The theme being previewed on every screen.
+  const [showing, setShowing] = useState<Look | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -160,19 +163,15 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
                   key={look.id}
                   className="relative rounded-2xl border-2 border-ink/15 p-3 transition hover:border-ink/35"
                 >
-                  {session.can("manageThemes") ? (
-                    <button
-                      type="button"
-                      onClick={() => setEditing(look)}
-                      aria-label={`Edit ${look.name}`}
-                      // Stretched over the whole card (see ::after): clicking anywhere edits it.
-                      className="block w-full text-left after:absolute after:inset-0 after:rounded-2xl after:content-['']"
-                    >
-                      <LookSwatch look={look} />
-                    </button>
-                  ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowing(look)}
+                    aria-label={`Preview ${look.name}`}
+                    // Stretched over the whole card (see ::after): clicking anywhere previews it.
+                    className="block w-full text-left after:absolute after:inset-0 after:rounded-2xl after:content-['']"
+                  >
                     <LookSwatch look={look} />
-                  )}
+                  </button>
                   <div className="mt-3 flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="flex items-center gap-2 font-bold">{look.name}</p>
@@ -223,6 +222,38 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
           )}
         </>
       )}
+
+      <Modal
+        open={showing !== null}
+        wide
+        title={showing?.name ?? "Theme"}
+        onClose={() => setShowing(null)}
+      >
+        {showing && (
+          <>
+            <p className="mb-4 text-ink-soft">
+              Every screen people see in this theme, with sample details.
+            </p>
+            <ThemeShowcase look={showing} />
+            {session.can("manageThemes") && (
+              <div className="mt-6 flex justify-end">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => {
+                    const look = showing;
+                    setShowing(null);
+                    setEditing(look);
+                  }}
+                >
+                  <PencilIcon />
+                  Edit theme
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </Modal>
 
       <Modal
         open={editing !== null}
