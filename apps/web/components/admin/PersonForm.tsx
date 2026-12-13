@@ -3,8 +3,15 @@
 import { useState } from "react";
 import { PERSON_COLORS, type AdminPerson } from "@santa/shared";
 import { CheckIcon, PlusIcon, XIcon } from "../Icons";
+import { GroupSelect } from "./session";
 
-export type PersonChanges = { name: string; color: string; active: boolean };
+export type PersonChanges = {
+  name: string;
+  color: string;
+  active: boolean;
+  /** Only when adding someone (the Super Admin picks it; admins' people go into their group). */
+  groupId?: string;
+};
 
 /** Shared by the "Add someone" and "Edit" modals; without `person` it's a blank new-person form. */
 export function PersonForm({
@@ -22,6 +29,7 @@ export function PersonForm({
   const [name, setName] = useState(person?.name ?? "");
   const [color, setColor] = useState<string>(person?.color ?? defaultColor);
   const [active, setActive] = useState(person?.active ?? true);
+  const [groupId, setGroupId] = useState("");
   const [saving, setSaving] = useState(false);
 
   return (
@@ -29,10 +37,15 @@ export function PersonForm({
       onSubmit={async (e) => {
         e.preventDefault();
         setSaving(true);
-        await onSave({ name, color, active });
+        await onSave({ name, color, active, groupId: groupId || undefined });
         setSaving(false);
       }}
     >
+      {!person && (
+        <div className="mb-5">
+          <GroupSelect id={`person-group-${id}`} value={groupId} onChange={setGroupId} />
+        </div>
+      )}
       <label htmlFor={`person-name-${id}`} className="label">
         Name
       </label>

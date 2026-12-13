@@ -4,7 +4,17 @@ import { useCallback, useEffect, useState } from "react";
 import { PERSON_COLORS, type AdminPerson } from "@santa/shared";
 import { api, errorMessage } from "@/lib/api";
 import { ConfirmButton } from "./ConfirmButton";
-import { CheckIcon, CopyIcon, PencilIcon, PlusIcon, RefreshIcon, TrashIcon } from "../Icons";
+import {
+  CheckIcon,
+  CopyIcon,
+  PencilIcon,
+  PlusIcon,
+  RefreshIcon,
+  TrashIcon,
+  UsersIcon,
+} from "../Icons";
+import { CreateGroupForm } from "./CreateGroupForm";
+import { GroupBadge, useAdminSession, useScopedPath } from "./session";
 import { Modal } from "./Modal";
 import { useToast } from "./Toast";
 import { PersonDetail } from "./PersonDetail";
@@ -15,6 +25,9 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
   const toast = useToast();
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
+  const [creatingGroup, setCreatingGroup] = useState(false);
+  const session = useAdminSession();
+  const scoped = useScopedPath();
   // The person whose page is open, if any.
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -28,22 +41,22 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
 
   const load = useCallback(async () => {
     try {
-      setPeople((await api<{ people: AdminPerson[] }>("/admin/people")).people);
+      setPeople((await api<{ people: AdminPerson[] }>(scoped("/admin/people"))).people);
     } catch (err) {
       report(err);
     }
-  }, [report]);
+  }, [report, scoped]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  async function add({ name, color, active }: PersonChanges): Promise<boolean> {
+  async function add({ name, color, active, groupId }: PersonChanges): Promise<boolean> {
     setError("");
     try {
       let { person } = await api<{ person: AdminPerson }>("/admin/people", {
         method: "POST",
-        body: { name, color },
+        body: { name, color, groupId },
       });
       // New people start active; switch them off straight away if that box was unticked.
       if (!active) {
@@ -140,13 +153,7 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-hand text-4xl font-bold">People</h2>
-        <button type="button" className="btn-primary" onClick={() => setAdding(true)}>
-          <PlusIcon />
-          Add
-        </button>
-      </div>
+      <h2 className="font-hand text-4xl font-bold">People</h2>
       <p className="mt-1 text-ink-soft">
         Each person has one permanent link. Send it to them privately; it works every month.
       </p>
@@ -155,6 +162,29 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
           {activeCount} active/{people.length} total
         </p>
       )}
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button type="button" className="btn-primary" onClick={() => setAdding(true)}>
+          <PlusIcon />
+          Add
+        </button>
+        {session.role === "super" && (
+          <button type="button" className="btn-ghost" onClick={() => setCreatingGroup(true)}>
+            <UsersIcon />
+            Create group
+          </button>
+        )}
+      </div>
+
+      <Modal open={creatingGroup} title="Create a group" onClose={() => setCreatingGroup(false)}>
+        <CreateGroupForm
+          onCancel={() => setCreatingGroup(false)}
+          onCreated={async (name) => {
+            setCreatingGroup(false);
+            await session.reloadGroups();
+            toast(`${name} was created. You can pick it when adding people or rounds.`);
+          }}
+        />
+      </Modal>
 
       <Modal open={adding} title="Add someone" onClose={() => setAdding(false)}>
         <PersonForm
@@ -247,6 +277,7 @@ function PersonRow({
         >
           {person.name}
         </button>
+        <GroupBadge groupId={person.groupId} />
         <button
           type="button"
           onClick={() => setEditing(true)}

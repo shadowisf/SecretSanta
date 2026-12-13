@@ -29,6 +29,7 @@ import { Snowfall } from "../Snowfall";
 import { ConfirmButton } from "./ConfirmButton";
 import { Picker } from "./Picker";
 import { Modal } from "./Modal";
+import { useScopedPath } from "./session";
 import { useToast } from "./Toast";
 
 const isOpen = (r: AdminRound) => r.status !== "closed";
@@ -48,6 +49,7 @@ const COLOR_FIELDS: { key: keyof LookColors; label: string }[] = [
  * round's.
  */
 export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
+  const scoped = useScopedPath();
   const toast = useToast();
   const [rounds, setRounds] = useState<AdminRound[] | null>(null);
   const [looks, setLooks] = useState<Look[] | null>(null);
@@ -60,8 +62,8 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
   const load = useCallback(async () => {
     try {
       const [{ rounds }, { looks }] = await Promise.all([
-        api<{ rounds: AdminRound[] }>("/admin/rounds"),
-        api<{ looks: Look[] }>("/admin/looks"),
+        api<{ rounds: AdminRound[] }>(scoped("/admin/rounds")),
+        api<{ looks: Look[] }>(scoped("/admin/looks")),
       ]);
       // The open round first, then newest first.
       const sorted = [...rounds].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)));
@@ -74,7 +76,7 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
       setError(errorMessage(err));
       return null;
     }
-  }, [onError]);
+  }, [onError, scoped]);
 
   useEffect(() => {
     void load();
@@ -108,15 +110,26 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
 
   async function save(input: LookInput) {
     const isNew = editing === "new";
+    const edited = isNew ? null : (editing as Look);
     const { look } = await api<{ look: Look }>(
-      isNew ? "/admin/looks" : `/admin/looks/${(editing as Look).id}`,
-      { method: isNew ? "POST" : "PATCH", body: input },
+      isNew ? "/admin/looks" : `/admin/looks/${edited!.id}`,
+      {
+        method: isNew ? "POST" : "PATCH",
+        body: input,
+      },
     );
-    const nextLooks = isNew ? [...looks!, look] : looks!.map((l) => (l.id === look.id ? look : l));
-    setLooks(nextLooks);
-    refreshOwnLook(rounds!, nextLooks);
     setEditing(null);
-    toast(isNew ? `${look.name} added.` : `${look.name} saved.`);
+    // An admin editing a shared theme gets their own copy (and their rounds switch to it), so
+    // reload rather than patch the list in place.
+    const fresh = await load();
+    if (fresh) refreshOwnLook(fresh.rounds, fresh.looks);
+    toast(
+      isNew
+        ? `${look.name} added.`
+        : edited && look.id !== edited.id
+          ? `${look.name} saved as your group's own copy.`
+          : `${look.name} saved.`,
+    );
   }
 
   async function remove(look: Look) {
@@ -217,6 +230,9 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
                         )}
                       </p>
                       {look.blurb && <p className="mt-0.5 text-sm text-ink-soft">{look.blurb}</p>}
+                      <p className="mt-0.5 text-xs font-bold text-ink-soft">
+                        by {look.author ?? "Santa"}
+                      </p>
                     </div>
                     <div className="relative z-10 flex shrink-0">
                       <button

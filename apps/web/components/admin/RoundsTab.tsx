@@ -12,13 +12,16 @@ import {
   formatDate,
   AUTO_HOUR,
   onDay,
+  type Look,
 } from "@santa/shared";
 import { api, errorMessage } from "@/lib/api";
 import { ConfirmButton } from "./ConfirmButton";
 import { CopyLinkIcon } from "./CopyLinkIcon";
+import { GroupBadge, GroupSelect, useAdminSession, useScopedPath } from "./session";
 import {
   ArchiveIcon,
   ArrowLeftIcon,
+  CameraIcon,
   CheckCircleIcon,
   CheckIcon,
   ClockIcon,
@@ -57,6 +60,7 @@ const drawMessage = (res: DrawResponse): ActionResult => ({
 });
 
 export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
+  const scoped = useScopedPath();
   const [rounds, setRounds] = useState<AdminRound[] | undefined>(undefined);
   const [rsvps, setRsvps] = useState<AdminRsvps | null>(null);
   const [view, setView] = useState<View>({ kind: "list" });
@@ -82,7 +86,7 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
   const load = useCallback(
     async (target: View): Promise<View> => {
       try {
-        const { rounds } = await api<{ rounds: AdminRound[] }>("/admin/rounds");
+        const { rounds } = await api<{ rounds: AdminRound[] }>(scoped("/admin/rounds"));
         const round = target.kind === "round" ? rounds.find((r) => r.id === target.id) : undefined;
         setRsvps(
           round && beforeDraw(round.status)
@@ -106,7 +110,7 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
         return target;
       }
     },
-    [report],
+    [report, scoped],
   );
 
   useEffect(() => {
@@ -137,7 +141,20 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
   }
 
   if (rounds === undefined) {
-    return <>{error ? <ErrorBox error={error} /> : <p className="text-ink-soft">Loading…</p>}</>;
+    // The heading and button straight away, then the list once it's loaded (like People and
+    // Theme). "New" waits until we know whether a round is already open.
+    return (
+      <>
+        <RoundListHeader canCreate={false} onNew={() => {}} />
+        {error ? (
+          <div className="mt-5">
+            <ErrorBox error={error} />
+          </div>
+        ) : (
+          <p className="mt-6 text-ink-soft">Loading…</p>
+        )}
+      </>
+    );
   }
 
   const open = rounds.find(isOpen);
@@ -226,6 +243,20 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
   );
 }
 
+function RoundListHeader({ canCreate, onNew }: { canCreate: boolean; onNew: () => void }) {
+  return (
+    <>
+      <h2 className="font-hand text-4xl font-bold">Round</h2>
+      <div className="mt-4">
+        <button type="button" className="btn-primary" disabled={!canCreate} onClick={onNew}>
+          <PlusIcon />
+          New
+        </button>
+      </div>
+    </>
+  );
+}
+
 function RoundList({
   rounds,
   open,
@@ -241,19 +272,15 @@ function RoundList({
   onDelete: (round: AdminRound) => Promise<void>;
   onNew: () => void;
 }) {
+  const session = useAdminSession();
   // The open round first, then newest first (the API already sorts by newest).
   const sorted = [...rounds].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)));
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-hand text-4xl font-bold">Round</h2>
-        <button type="button" className="btn-primary" disabled={!!open} onClick={onNew}>
-          <PlusIcon />
-          New
-        </button>
-      </div>
-      {open && (
+      {/* The Super Admin can always start one (for any group without an open round). */}
+      <RoundListHeader canCreate={session.role === "super" || !open} onNew={onNew} />
+      {open && session.role !== "super" && (
         <p className="mt-1 text-sm text-ink-soft">
           Finish the current round (or delete its draft) before starting a new one.
         </p>
@@ -276,8 +303,11 @@ function RoundList({
                 className="flex min-w-0 flex-1 items-center justify-between gap-4 rounded-2xl p-4 text-left"
               >
                 <span className="min-w-0">
-                  <span className="font-hand block text-3xl leading-none font-bold">
-                    {roundName(r.label)}
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-hand text-3xl leading-none font-bold">
+                      {roundName(r.label)}
+                    </span>
+                    <GroupBadge groupId={r.groupId} />
                   </span>
                   <span className="mt-1 block text-sm text-ink-soft">
                     {r.theme}
@@ -388,6 +418,8 @@ function RoundDetail({
   act: (fn: () => Promise<ActionResult>) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
+  // The gift photo being looked at (organizers see them as they come in).
+  const [photoOf, setPhotoOf] = useState<AdminAssignment | null>(null);
 
   const deleteRound = () =>
     act(async () => {
@@ -471,6 +503,25 @@ function RoundDetail({
         </div>
       </div>
 
+      <Modal
+        open={photoOf !== null}
+        title={photoOf ? `${photoOf.giver.name}'s gift` : "Gift photo"}
+        onClose={() => setPhotoOf(null)}
+      >
+        {photoOf && (
+          <>
+            <p className="text-ink-soft">
+              For {photoOf.receiver.name}. Everyone sees the photos from the exchange day on.
+            </p>
+            <img
+              src={`/api/santa/admin/rounds/${round.id}/photos/${photoOf.giver.id}`}
+              alt={`${photoOf.giver.name}'s gift for ${photoOf.receiver.name}`}
+              className="mt-4 max-h-[60vh] w-full rounded-xl object-contain"
+            />
+          </>
+        )}
+      </Modal>
+
       <Modal open={editing} title="Edit round details" onClose={() => setEditing(false)}>
         <EditRound
           round={round}
@@ -533,6 +584,17 @@ function RoundDetail({
                 <span className="flex min-w-0 flex-1 items-center gap-1">
                   <span className="truncate">{a.giver.name}</span>
                   <CopyLinkIcon name={a.giver.name} token={a.giver.token} />
+                  {a.hasPhoto && (
+                    <button
+                      type="button"
+                      aria-label={`See ${a.giver.name}'s gift photo`}
+                      title={`See ${a.giver.name}'s gift photo`}
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-pine hover:bg-pine/10"
+                      onClick={() => setPhotoOf(a)}
+                    >
+                      <CameraIcon className="h-4 w-4" />
+                    </button>
+                  )}
                 </span>
                 <span className="sr-only">
                   {a.redrawMarked
@@ -847,10 +909,15 @@ function monthLabel(isoDate: string): string {
 
 interface RoundFormValues {
   label: string;
+  /** The theme's name, shown to participants ("This month's theme: …"). */
   theme: string;
+  /** The theme itself (its look). */
+  look: string;
   budget: string;
   drawDate: string;
   exchangeDate: string;
+  /** Only when creating, and only the Super Admin picks it. */
+  groupId?: string;
 }
 
 /** Shared by "Start a new round" and the "Edit details" modal. */
@@ -867,7 +934,17 @@ function RoundForm({
 }) {
   const [drawDate, setDrawDate] = useState(initial?.drawDate ?? "");
   const [exchangeDate, setExchangeDate] = useState(initial?.exchangeDate ?? "");
-  const [theme, setTheme] = useState(initial?.theme ?? "");
+  const session = useAdminSession();
+  const [groupId, setGroupId] = useState("");
+  // Every round has its own theme; any theme can be used by any group.
+  const [look, setLook] = useState(initial?.look ?? "");
+  const [looks, setLooks] = useState<Look[]>([]);
+  useEffect(() => {
+    api<{ looks: Look[] }>("/admin/looks")
+      .then(({ looks }) => setLooks(looks))
+      .catch(() => setLooks([]));
+  }, []);
+  const chosenLook = looks.find((l) => l.id === look);
   const [budget, setBudget] = useState(initial?.budget ?? "Minimum of AED 15");
   const [saving, setSaving] = useState(false);
   // The round is named after the month of its exchange day.
@@ -880,7 +957,15 @@ function RoundForm({
       onSubmit={async (e) => {
         e.preventDefault();
         setSaving(true);
-        await onSubmit({ label, theme, budget, drawDate, exchangeDate });
+        await onSubmit({
+          label,
+          theme: chosenLook?.name ?? initial?.theme ?? "",
+          look,
+          budget,
+          drawDate,
+          exchangeDate,
+          groupId: groupId || undefined,
+        });
         setSaving(false);
       }}
     >
@@ -919,18 +1004,32 @@ function RoundForm({
             onChange={(e) => setExchangeDate(e.target.value)}
           />
         </div>
+        {!initial && session.role === "super" && (
+          <div className="sm:col-span-2">
+            <GroupSelect id="round-group" value={groupId} onChange={setGroupId} />
+          </div>
+        )}
         <div>
           <label htmlFor="round-theme" className="label">
             Theme
           </label>
-          <input
+          <select
             id="round-theme"
             className="field"
             required
-            maxLength={80}
-            value={theme}
-            onChange={(e) => setTheme(e.target.value)}
-          />
+            value={look}
+            disabled={looks.length === 0}
+            onChange={(e) => setLook(e.target.value)}
+          >
+            <option value="" disabled>
+              Choose a theme…
+            </option>
+            {looks.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
         </div>
         <div>
           <label htmlFor="round-budget" className="label">
