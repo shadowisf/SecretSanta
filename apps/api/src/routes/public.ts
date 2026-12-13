@@ -17,6 +17,7 @@ import type { AppEnv, Db } from "../env";
 import { newId } from "../lib/crypto";
 import { fail, parseJson } from "../lib/http";
 import { lookOrDefault } from "../lib/looks";
+import { getPermissions } from "../lib/permissions";
 import { photoResponse, readPhoto } from "../lib/photos";
 import { getDrawnRound, getOpenRound } from "../lib/rounds";
 
@@ -225,6 +226,13 @@ publicRoutes.get("/:token", async (c) => {
     canRsvp: false,
     canJoinLate: false,
     hasPhoto: false,
+    can: { sharePhotos: true, seeGallery: true, seeIdeas: true },
+  };
+  const { giver } = await getPermissions(db);
+  body.can = {
+    sharePhotos: giver.sharePhotos,
+    seeGallery: giver.seeGallery,
+    seeIdeas: giver.seeIdeas,
   };
   if (!round) return c.json(body);
 
@@ -258,7 +266,7 @@ publicRoutes.get("/:token", async (c) => {
   }
   // Never answered before the draw: they can still join, while someone is still waiting to pick.
   if (!assignment && person.active && !(await rsvpFor(db, round.id, person.id))) {
-    body.canJoinLate = await hasUnpickedSanta(db, round.id, person.id);
+    body.canJoinLate = giver.joinLate && (await hasUnpickedSanta(db, round.id, person.id));
   }
   // Marked for a redraw: show the parcel table again, as if they hadn't picked yet.
   if (assignment?.pickedAt && !assignment.redrawMarked) {
@@ -302,6 +310,8 @@ publicRoutes.post("/:token/pick", async (c) => {
 
 publicRoutes.put("/:token/photo", async (c) => {
   const db = c.var.db;
+  if (!(await getPermissions(db)).giver.sharePhotos)
+    fail(403, "Sharing gift photos is turned off.");
   const person = await personByToken(db, c.req.param("token"));
   const { round, assignment } = await requireParticipation(db, person);
   if (!assignment.pickedAt || assignment.redrawMarked) {
@@ -360,7 +370,7 @@ publicRoutes.get("/:token/gallery", async (c) => {
   const person = await personByToken(db, token); // only for people with a link
   const round = await galleryRound(db, person.groupId);
   const body: GalleryResponse = { round: null, items: [] };
-  if (!round) return c.json(body);
+  if (!round || !(await getPermissions(db)).giver.seeGallery) return c.json(body);
   const giver = alias(people, "giver");
   const receiver = alias(people, "receiver");
   const rows = await db
@@ -405,6 +415,9 @@ publicRoutes.get("/:token/gallery/:giverId", async (c) => {
 // a name is changed.
 publicRoutes.post("/:token/join", async (c) => {
   const db = c.var.db;
+  if (!(await getPermissions(db)).giver.joinLate) {
+    fail(403, "Joining after the draw is turned off. Ask the organizer.");
+  }
   const person = await personByToken(db, c.req.param("token"));
   const round = await getDrawnRound(db, person.groupId);
   if (!round) fail(409, "There's no Secret Santa round open right now.");

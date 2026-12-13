@@ -7,6 +7,8 @@ import {
   createGroupSchema,
   createPersonSchema,
   newLookSchema,
+  permissionsSchema,
+  withDefaults,
   updateAdminSchema,
   type AdminAccount,
   createRoundSchema,
@@ -40,6 +42,7 @@ import { newId, randomToken, timingSafeEqualStrings } from "../lib/crypto";
 import { fail, parseJson } from "../lib/http";
 import { clearFailedLogins, isLoginBlocked, recordFailedLogin } from "../lib/rateLimit";
 import { listLooks, lookExists, toLook } from "../lib/looks";
+import { adminMay, getPermissions, requirePermission, savePermissions } from "../lib/permissions";
 import { photoResponse } from "../lib/photos";
 import { getAdminRound, getOpenRound, getRoundOr404, listRounds, performDraw } from "../lib/rounds";
 import { assertGroup, groupScope, requireSuper, targetGroup } from "../lib/access";
@@ -113,7 +116,22 @@ adminRoutes.get("/session", async (c) => {
     name: who.name,
     groupId: who.groupId,
     groups: visible,
+    permissions: await getPermissions(c.var.db),
   } satisfies SessionResponse);
+});
+
+// Permissions: what admins and givers may do (the Super Admin sets them; everyone can read them,
+// so the admin screens can hide what isn't allowed)
+
+adminRoutes.get("/permissions", async (c) =>
+  c.json({ permissions: await getPermissions(c.var.db) }),
+);
+
+adminRoutes.put("/permissions", async (c) => {
+  requireSuper(c);
+  const permissions = withDefaults(await parseJson(c, permissionsSchema));
+  await savePermissions(c.var.db, permissions);
+  return c.json({ permissions });
 });
 
 // Groups and admin accounts (Super Admin only)
@@ -307,6 +325,7 @@ adminRoutes.get("/people/:id", async (c) => {
 });
 
 adminRoutes.post("/people", async (c) => {
+  await requirePermission(c, "managePeople");
   const db = c.var.db;
   const input = await parseJson(c, createPersonSchema);
   const groupId = await targetGroup(c, input.groupId);
@@ -325,6 +344,7 @@ adminRoutes.post("/people", async (c) => {
 });
 
 adminRoutes.patch("/people/:id", async (c) => {
+  await requirePermission(c, "managePeople");
   const db = c.var.db;
   const id = c.req.param("id");
   const input = await parseJson(c, updatePersonSchema);
@@ -334,6 +354,7 @@ adminRoutes.patch("/people/:id", async (c) => {
 });
 
 adminRoutes.post("/people/:id/rotate-token", async (c) => {
+  await requirePermission(c, "managePeople");
   const db = c.var.db;
   const id = c.req.param("id");
   await getPersonOr404(c, id);
@@ -342,6 +363,7 @@ adminRoutes.post("/people/:id/rotate-token", async (c) => {
 });
 
 adminRoutes.delete("/people/:id", async (c) => {
+  await requirePermission(c, "deletePeople");
   const db = c.var.db;
   const id = c.req.param("id");
   await getPersonOr404(c, id);
@@ -364,6 +386,7 @@ const authorName = (c: Context<AppEnv>) =>
 adminRoutes.get("/looks", async (c) => c.json({ looks: await listLooks(c.var.db) }));
 
 adminRoutes.post("/looks", async (c) => {
+  await requirePermission(c, "manageThemes");
   const db = c.var.db;
   const { groupId: requested, ...input } = await parseJson(c, newLookSchema);
   // Every theme is visible to and usable by everyone. An admin's themes are marked as their
@@ -381,6 +404,7 @@ adminRoutes.post("/looks", async (c) => {
 });
 
 adminRoutes.patch("/looks/:id", async (c) => {
+  await requirePermission(c, "manageThemes");
   const db = c.var.db;
   const input = await parseJson(c, lookInputSchema);
   const id = c.req.param("id");
@@ -410,6 +434,7 @@ adminRoutes.patch("/looks/:id", async (c) => {
 });
 
 adminRoutes.delete("/looks/:id", async (c) => {
+  await requirePermission(c, "deleteThemes");
   const db = c.var.db;
   const id = c.req.param("id");
   if (id === DEFAULT_LOOK_ID)
@@ -450,6 +475,7 @@ async function roundFor(c: Context<AppEnv>, id: string) {
 }
 
 adminRoutes.post("/rounds", async (c) => {
+  await requirePermission(c, "manageRounds");
   const db = c.var.db;
   const { groupId: requested, ...input } = await parseJson(c, createRoundSchema);
   const groupId = await targetGroup(c, requested);
@@ -463,6 +489,7 @@ adminRoutes.post("/rounds", async (c) => {
 });
 
 adminRoutes.patch("/rounds/:id", async (c) => {
+  await requirePermission(c, "manageRounds");
   const db = c.var.db;
   const changes = await parseJson(c, updateRoundSchema);
   const round = await roundFor(c, c.req.param("id"));
@@ -480,6 +507,7 @@ adminRoutes.patch("/rounds/:id", async (c) => {
 });
 
 adminRoutes.post("/rounds/:id/draw", async (c) => {
+  await requirePermission(c, "drawRounds");
   const db = c.var.db;
   const round = await roundFor(c, c.req.param("id"));
   if (round.status !== "draft" && round.status !== "scheduled") {
@@ -491,6 +519,7 @@ adminRoutes.post("/rounds/:id/draw", async (c) => {
 });
 
 adminRoutes.post("/rounds/:id/redraw", async (c) => {
+  await requirePermission(c, "drawRounds");
   const db = c.var.db;
   const { force } = await parseJson(c, redrawSchema);
   const round = await roundFor(c, c.req.param("id"));
@@ -505,6 +534,7 @@ adminRoutes.post("/rounds/:id/redraw", async (c) => {
 // Schedule: the round stays "coming soon", and names are drawn automatically at 9am (UAE time) on
 // its drawing day, as long as at least 3 people are joining by then (see lib/schedule.ts).
 adminRoutes.post("/rounds/:id/schedule", async (c) => {
+  await requirePermission(c, "drawRounds");
   const db = c.var.db;
   const round = await roundFor(c, c.req.param("id"));
   if (round.status !== "draft") fail(409, "Only a draft round can be scheduled.");
@@ -514,6 +544,7 @@ adminRoutes.post("/rounds/:id/schedule", async (c) => {
 });
 
 adminRoutes.post("/rounds/:id/unschedule", async (c) => {
+  await requirePermission(c, "drawRounds");
   const db = c.var.db;
   const round = await roundFor(c, c.req.param("id"));
   if (round.status !== "scheduled") fail(409, "This round isn't scheduled.");
@@ -525,6 +556,7 @@ adminRoutes.post("/rounds/:id/unschedule", async (c) => {
 // joining and skipping open. Everyone's joining/skipping answers are kept, so it can simply be
 // drawn again (with any changes) later.
 adminRoutes.post("/rounds/:id/undraw", async (c) => {
+  await requirePermission(c, "drawRounds");
   const db = c.var.db;
   const round = await roundFor(c, c.req.param("id"));
   if (round.status !== "drawn") fail(409, "Only an active round can go back to draft.");
@@ -537,6 +569,7 @@ adminRoutes.post("/rounds/:id/undraw", async (c) => {
 });
 
 adminRoutes.post("/rounds/:id/close", async (c) => {
+  await requirePermission(c, "drawRounds");
   const db = c.var.db;
   const round = await roundFor(c, c.req.param("id"));
   if (round.status === "closed") fail(409, "This round is already closed.");
@@ -545,6 +578,7 @@ adminRoutes.post("/rounds/:id/close", async (c) => {
 });
 
 adminRoutes.delete("/rounds/:id", async (c) => {
+  await requirePermission(c, "deleteRounds");
   const db = c.var.db;
   const round = await roundFor(c, c.req.param("id"));
   await db.batch([
@@ -608,18 +642,22 @@ adminRoutes.get("/rounds/:id/assignments", async (c) => {
     .where(eq(assignments.roundId, round.id))
     .orderBy(asc(giver.name));
 
+  const [seeMatches, seePhotos] = [await adminMay(c, "seeMatches"), await adminMay(c, "seePhotos")];
   const list: AdminAssignment[] = rows.map((r) => ({
     giver: { id: r.giverId, name: r.giverName, color: r.giverColor, token: r.giverToken },
-    receiver: { id: r.receiverId, name: r.receiverName, color: r.receiverColor },
+    receiver: seeMatches
+      ? { id: r.receiverId, name: r.receiverName, color: r.receiverColor }
+      : null,
     pickedAt: r.pickedAt,
     redrawMarked: r.redrawMarked,
-    hasPhoto: r.photoAt !== null,
+    hasPhoto: seePhotos && r.photoAt !== null,
   }));
   return c.json({ assignments: list });
 });
 
 // The organizer sees gift photos as they come in.
 adminRoutes.get("/rounds/:id/photos/:personId", async (c) => {
+  await requirePermission(c, "seePhotos");
   const db = c.var.db;
   const photo = await db
     .select({ mime: giftPhotos.mime, data: giftPhotos.data })
@@ -640,6 +678,7 @@ adminRoutes.get("/rounds/:id/photos/:personId", async (c) => {
  * table again, and their next pick swaps them with someone who hasn't picked yet.
  */
 adminRoutes.patch("/rounds/:id/assignments/:personId", async (c) => {
+  await requirePermission(c, "drawRounds");
   const db = c.var.db;
   const { marked } = await parseJson(c, redrawMarkSchema);
   const round = await roundFor(c, c.req.param("id"));

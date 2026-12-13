@@ -132,6 +132,13 @@ export const giftPhotos = sqliteTable(
   (t) => [primaryKey({ columns: [t.roundId, t.giverId] })],
 );
 
+/** App-wide settings set by the Super Admin, as JSON by key (e.g. "permissions"). */
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value", { mode: "json" }).notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
 /** Visual themes the organizer manages in the Theme tab. Rounds point at one by id. */
 export const looks = sqliteTable("looks", {
   id: text("id").primaryKey(),

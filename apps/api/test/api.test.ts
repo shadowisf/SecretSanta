@@ -11,6 +11,7 @@ import type {
   GalleryResponse,
   Look,
   MeResponse,
+  Permissions,
   PickResponse,
   SessionResponse,
 } from "@santa/shared";
@@ -101,12 +102,13 @@ async function createRound(
 const me = (token: string) => json<MeResponse>(call(`/santa/me/${token}`));
 const pick = (token: string) =>
   json<PickResponse>(call(`/santa/me/${token}/pick`, { method: "POST" }));
+/** A round's pairings, as the Super Admin sees them (giftees always shown). */
 const assignmentsFor = async (cookie: string, roundId: string) =>
   (
     await json<{ assignments: AdminAssignment[] }>(
       call(`/santa/admin/rounds/${roundId}/assignments`, { cookie }),
     )
-  ).assignments;
+  ).assignments.map((a) => ({ ...a, receiver: a.receiver! }));
 
 beforeEach(async () => {
   await env.DB.batch(
@@ -848,6 +850,96 @@ describe("a full round", () => {
     await json(call(`/santa/admin/looks/${copy.id}`, { method: "DELETE", cookie: miaCookie }));
   });
 
+  it("lets the Super Admin decide what admins and givers may do", async () => {
+    const superCookie = await login();
+    const { group } = await json<{ group: { id: string } }>(
+      call("/santa/admin/groups", { method: "POST", body: { name: "Team" }, cookie: superCookie }),
+      201,
+    );
+    await json(
+      call("/santa/admin/admins", {
+        method: "POST",
+        body: { name: "Kai", groupId: group.id, password: "kai-secret-1" },
+        cookie: superCookie,
+      }),
+      201,
+    );
+    const res = await call("/santa/admin/login", {
+      method: "POST",
+      body: { password: "kai-secret-1" },
+      ip: "203.0.113.20",
+    });
+    const kai = res.headers.get("Set-Cookie")!.split(";")[0]!;
+    const setPermissions = (body: unknown, cookie = superCookie) =>
+      call("/santa/admin/permissions", { method: "PUT", body, cookie });
+
+    // Everything starts allowed; only the Super Admin can change it.
+    const { permissions } = await json<{ permissions: Permissions }>(
+      call("/santa/admin/permissions", { cookie: kai }),
+    );
+    expect(Object.values(permissions.admin).every(Boolean)).toBe(true);
+    await json(setPermissions(permissions, kai), 403);
+
+    const people: AdminPerson[] = [];
+    for (const name of ["P1", "P2", "P3"]) {
+      const { person } = await json<{ person: AdminPerson }>(
+        call("/santa/admin/people", { method: "POST", body: { name }, cookie: kai }),
+        201,
+      );
+      people.push(person);
+    }
+    const { round } = await json<{ round: AdminRound }>(
+      call("/santa/admin/rounds", {
+        method: "POST",
+        body: { label: "Team", ...ROUND_BODY },
+        cookie: kai,
+      }),
+      201,
+    );
+    for (const p of people) await json(rsvp(p.token, true));
+
+    // Switch some off: Kai can't add people or draw, and giftees are hidden from him.
+    await json(
+      setPermissions({
+        admin: { managePeople: false, drawRounds: false, seeMatches: false },
+        giver: { sharePhotos: false, joinLate: false },
+      }),
+    );
+    const refused = await json<{ error: string }>(
+      call("/santa/admin/people", { method: "POST", body: { name: "P4" }, cookie: kai }),
+      403,
+    );
+    expect(refused.error).toMatch(/permission to add or edit people/);
+    await json(call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie: kai }), 403);
+    await json(
+      call(`/santa/admin/rounds/${round.id}/draw`, { method: "POST", cookie: superCookie }),
+    );
+    const asKai = await json<{ assignments: AdminAssignment[] }>(
+      call(`/santa/admin/rounds/${round.id}/assignments`, { cookie: kai }),
+    );
+    expect(asKai.assignments.every((a) => a.receiver === null)).toBe(true);
+    expect((await assignmentsFor(superCookie, round.id)).every((a) => a.receiver)).toBe(true);
+
+    // Givers: no photos, no late joining.
+    await pick(people[0]!.token);
+    expect((await me(people[0]!.token)).can).toMatchObject({
+      sharePhotos: false,
+      seeGallery: true,
+    });
+    const photo = await exports.default.fetch(
+      new Request(`${BASE}/santa/me/${people[0]!.token}/photo`, {
+        method: "PUT",
+        headers: { "Content-Type": "image/jpeg", "CF-Connecting-IP": "203.0.113.1" },
+        body: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]),
+      }),
+    );
+    expect(photo.status).toBe(403);
+
+    // Back to everything allowed for the other tests.
+    await json(setPermissions({}));
+    await json(call(`/santa/admin/rounds/${round.id}`, { method: "DELETE", cookie: superCookie }));
+  });
+
   it("turns an active round back into a draft", async () => {
     const cookie = await login();
     const ps = await addPeople(cookie, ["Ana", "Ben", "Cy", "Dee"]);
@@ -970,7 +1062,7 @@ describe("a full round", () => {
     );
     expect(drawn.repeats).toBe(0);
 
-    const key = (a: AdminAssignment) => `${a.giver.id}>${a.receiver.id}`;
+    const key = (a: AdminAssignment) => `${a.giver.id}>${a.receiver!.id}`;
     const before = new Set((await assignmentsFor(cookie, first.id)).map(key));
     for (const a of await assignmentsFor(cookie, second.id)) expect(before.has(key(a))).toBe(false);
   });

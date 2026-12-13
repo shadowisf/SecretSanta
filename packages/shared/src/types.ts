@@ -1,4 +1,5 @@
 import type { Look } from "./looks";
+import type { Permissions } from "./permissions";
 
 /**
  * A round's life: draft (coming soon, people answer) → scheduled (same, but names get drawn
@@ -55,6 +56,8 @@ export interface MeResponse {
   canJoinLate: boolean;
   /** Whether they've shared a photo of the gift they prepared (for the current round). */
   hasPhoto: boolean;
+  /** What givers are allowed to do (set by the Super Admin; see GIVER_PERMISSIONS). */
+  can: { sharePhotos: boolean; seeGallery: boolean; seeIdeas: boolean };
 }
 
 /**
@@ -137,7 +140,8 @@ export interface AdminRound {
 export interface AdminAssignment {
   /** The giver's link token is included (admin only), for copying their link. */
   giver: { id: string; name: string; color: string | null; token: string };
-  receiver: { id: string; name: string; color: string | null };
+  /** Null when this admin isn't allowed to see who got who. */
+  receiver: { id: string; name: string; color: string | null } | null;
   pickedAt: number | null;
   /** Marked for a redraw: their link shows the parcel table again until they pick once more. */
   redrawMarked: boolean;
@@ -165,6 +169,8 @@ export interface SessionResponse {
   groupId: string | null;
   /** The groups this person can see (all of them for the Super Admin). */
   groups: Group[];
+  /** What admins and givers may do (the Super Admin can always do everything). */
+  permissions: Permissions;
 }
 
 export interface Group {
