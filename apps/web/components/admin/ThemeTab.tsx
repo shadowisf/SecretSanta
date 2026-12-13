@@ -26,6 +26,7 @@ import { ConfirmButton } from "./ConfirmButton";
 import { ThemePreview } from "./ThemePreview";
 import { ThemeShowcase } from "./ThemeShowcase";
 import { Picker } from "./Picker";
+import { ListCount } from "./ListCount";
 import { Modal } from "./Modal";
 import { useAdminSession } from "./session";
 import { useToast } from "./Toast";
@@ -56,6 +57,17 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
   const [editing, setEditing] = useState<Look | "new" | null>(null);
   // The theme being previewed on every screen.
   const [showing, setShowing] = useState<Look | null>(null);
+  const [search, setSearch] = useState("");
+  const [author, setAuthor] = useState("");
+  const [gift, setGift] = useState("");
+  const authors = [...new Set((looks ?? []).map((l) => l.author ?? "Santa"))].sort();
+  const query = search.trim().toLowerCase();
+  const shownLooks = (looks ?? []).filter(
+    (l) =>
+      (!author || (l.author ?? "Santa") === author) &&
+      (!gift || l.object === gift) &&
+      (!query || `${l.name} ${l.blurb} ${l.author ?? "Santa"}`.toLowerCase().includes(query)),
+  );
 
   const load = useCallback(async () => {
     try {
@@ -150,8 +162,46 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
         !error && <p className="mt-6 text-ink-soft">Loading…</p>
       ) : (
         <>
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2">
-            {looks.map((look) => {
+          <div className="mt-5 flex flex-wrap gap-2">
+            <input
+              type="search"
+              className="field max-w-xs flex-1"
+              placeholder="Search themes…"
+              aria-label="Search themes"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <select
+              aria-label="Filter by who made it"
+              className="field w-auto"
+              value={author}
+              onChange={(e) => setAuthor(e.target.value)}
+            >
+              <option value="">Anyone</option>
+              {authors.map((a) => (
+                <option key={a} value={a}>
+                  By {a}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by gift"
+              className="field w-auto"
+              value={gift}
+              onChange={(e) => setGift(e.target.value)}
+            >
+              <option value="">Any gift</option>
+              {GIFT_OBJECTS.filter((o) => looks.some((l) => l.object === o.key)).map((o) => (
+                <option key={o.key} value={o.key}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <ListCount shown={shownLooks.length} total={looks.length} />
+          {shownLooks.length === 0 && <p className="mt-6 text-ink-soft">No themes match.</p>}
+          <ul className="mt-4 grid gap-4 sm:grid-cols-2">
+            {shownLooks.map((look) => {
               const usedBy = rounds.filter((r) => r.look === look.id);
               // Admins may delete only their own group's themes (the API checks this too).
               const mayDelete =

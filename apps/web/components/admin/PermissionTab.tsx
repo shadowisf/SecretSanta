@@ -11,6 +11,7 @@ import { api, errorMessage } from "@/lib/api";
 import { onDay } from "@santa/shared";
 import { CheckIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from "../Icons";
 import { ConfirmButton } from "./ConfirmButton";
+import { ListCount } from "./ListCount";
 import { Modal } from "./Modal";
 import { GroupFilter, GroupSelect, useAdminSession } from "./session";
 import { useToast } from "./Toast";
@@ -125,6 +126,7 @@ export function PermissionTab({ onError }: { onError: (err: unknown) => void }) 
           />
           <GroupFilter value={groupFilter} onChange={setGroupFilter} />
         </div>
+        {admins && <ListCount shown={shownAdmins.length} total={admins.length} />}
         {admins === null ? (
           !error && <p className="mt-3 text-ink-soft">Loading…</p>
         ) : admins.length === 0 ? (

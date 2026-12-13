@@ -15,6 +15,7 @@ import {
 } from "../Icons";
 import { CreateGroupForm } from "./CreateGroupForm";
 import { GroupBadge, GroupFilter, useAdminSession } from "./session";
+import { ListCount } from "./ListCount";
 import { Modal } from "./Modal";
 import { useToast } from "./Toast";
 import { PersonDetail } from "./PersonDetail";
@@ -166,11 +167,6 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
       <p className="mt-1 text-ink-soft">
         Each person has one permanent link. Send it to them privately; it works every month.
       </p>
-      {people && (
-        <p className="mt-1 text-sm font-bold text-ink-soft">
-          {activeCount} active/{people.length} total
-        </p>
-      )}
       <div className="mt-4 flex flex-wrap gap-3">
         {session.can("managePeople") && (
           <button type="button" className="btn-primary" onClick={() => setAdding(true)}>
@@ -242,6 +238,7 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
             </select>
             <GroupFilter value={groupFilter} onChange={setGroupFilter} />
           </div>
+          <ListCount shown={shown.length} total={people.length} extra={`${activeCount} active`} />
           {shown.length === 0 && <p className="mt-6 text-ink-soft">No one matches.</p>}
           <ul className="mt-4 divide-y-2 *:[border-style:var(--stitch)] divide-ink/10">
             {shown.map((p) => (

@@ -38,6 +38,7 @@ import {
   UndoIcon,
   XIcon,
 } from "../Icons";
+import { ListCount } from "./ListCount";
 import { Modal } from "./Modal";
 import { useToast } from "./Toast";
 import { WhoGotWho } from "./WhoGotWho";
@@ -347,6 +348,7 @@ function RoundList({
           <GroupFilter value={groupFilter} onChange={setGroupFilter} />
         </div>
       )}
+      {rounds.length > 0 && <ListCount shown={sorted.length} total={rounds.length} />}
 
       {rounds.length === 0 ? (
         <p className="font-hand mt-10 text-center text-3xl text-ink-soft">
