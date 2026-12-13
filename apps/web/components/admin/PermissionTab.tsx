@@ -1,28 +1,34 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { AdminAccount } from "@santa/shared";
+import {
+  ADMIN_PERMISSIONS,
+  GIVER_PERMISSIONS,
+  type AdminAccount,
+  type Permissions,
+} from "@santa/shared";
 import { api, errorMessage } from "@/lib/api";
 import { onDay } from "@santa/shared";
-import { CheckIcon, PencilIcon, PlusIcon, TrashIcon, UsersIcon, XIcon } from "../Icons";
+import { CheckIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from "../Icons";
 import { ConfirmButton } from "./ConfirmButton";
-import { CreateGroupForm } from "./CreateGroupForm";
 import { Modal } from "./Modal";
-import { GroupSelect, useAdminSession } from "./session";
+import { GroupFilter, GroupSelect, useAdminSession } from "./session";
 import { useToast } from "./Toast";
 
 /**
- * Super Admin only: the groups, and the admins who run each one. Admins sign in with their own
- * password and only ever see their own group.
+ * Super Admin only: admin accounts (who runs which group), the groups, and what admins and givers
+ * are allowed to do. Admins sign in with their own password and only ever see their own group.
  */
-export function AdminsTab({ onError }: { onError: (err: unknown) => void }) {
+export function PermissionTab({ onError }: { onError: (err: unknown) => void }) {
   const toast = useToast();
   const session = useAdminSession();
   const [admins, setAdmins] = useState<AdminAccount[] | null>(null);
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<AdminAccount | null>(null);
-  const [creatingGroup, setCreatingGroup] = useState(false);
+  const [search, setSearch] = useState("");
+  const [groupFilter, setGroupFilter] = useState("");
+  const [permissions, setPermissions] = useState<Permissions>(session.permissions);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -39,22 +45,37 @@ export function AdminsTab({ onError }: { onError: (err: unknown) => void }) {
   }, [load]);
 
   const groupName = (id: string) => session.groups.find((g) => g.id === id)?.name ?? "Unknown";
+  const shownAdmins = (admins ?? []).filter(
+    (a) =>
+      (!groupFilter || a.groupId === groupFilter) &&
+      a.name.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+
+  /** Flips one permission and saves straight away. */
+  async function toggle(kind: "admin" | "giver", key: string, value: boolean) {
+    const next = { ...permissions, [kind]: { ...permissions[kind], [key]: value } } as Permissions;
+    setPermissions(next);
+    try {
+      await api("/admin/permissions", { method: "PUT", body: next });
+      await session.reloadGroups(); // refresh what the screens show
+      toast("Permissions saved.");
+    } catch (err) {
+      setPermissions(permissions);
+      setError(errorMessage(err));
+    }
+  }
 
   return (
     <div>
-      <h2 className="font-hand text-4xl font-bold">Admins</h2>
+      <h2 className="font-hand text-4xl font-bold">Permission</h2>
       <p className="mt-1 text-ink-soft">
-        Each admin runs one group and signs in with their own password. They only see their own
-        group's people, rounds and themes. You see everything.
+        Admin accounts, and what admins and givers are allowed to do. Each admin runs one group and
+        only sees its people, rounds and photos. You can always do everything.
       </p>
-      <div className="mt-4 flex flex-wrap gap-3">
+      <div className="mt-4">
         <button type="button" className="btn-primary" onClick={() => setAdding(true)}>
           <PlusIcon />
           Add admin
-        </button>
-        <button type="button" className="btn-ghost" onClick={() => setCreatingGroup(true)}>
-          <UsersIcon />
-          Create group
         </button>
       </div>
 
@@ -92,13 +113,25 @@ export function AdminsTab({ onError }: { onError: (err: unknown) => void }) {
 
       <section className="mt-8">
         <h3 className="font-hand text-3xl font-bold">Admin accounts</h3>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input
+            type="search"
+            className="field max-w-xs flex-1"
+            placeholder="Search admins…"
+            aria-label="Search admins"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <GroupFilter value={groupFilter} onChange={setGroupFilter} />
+        </div>
         {admins === null ? (
           !error && <p className="mt-3 text-ink-soft">Loading…</p>
         ) : admins.length === 0 ? (
           <p className="mt-3 text-ink-soft">No admins yet. Add one to let someone run a group.</p>
         ) : (
           <ul className="mt-3 space-y-2">
-            {admins.map((a) => (
+            {shownAdmins.length === 0 && <li className="text-ink-soft">No admins match.</li>}
+            {shownAdmins.map((a) => (
               <li
                 key={a.id}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-well/50 px-4 py-3"
@@ -147,6 +180,21 @@ export function AdminsTab({ onError }: { onError: (err: unknown) => void }) {
         )}
       </section>
 
+      <PermissionList
+        title="What admins can do"
+        hint="In their own group only."
+        items={ADMIN_PERMISSIONS}
+        values={permissions.admin}
+        onChange={(key, value) => void toggle("admin", key, value)}
+      />
+      <PermissionList
+        title="What givers can do"
+        hint="Everyone with a link, in every group."
+        items={GIVER_PERMISSIONS}
+        values={permissions.giver}
+        onChange={(key, value) => void toggle("giver", key, value)}
+      />
+
       <Modal open={adding} title="Add an admin" onClose={() => setAdding(false)}>
         {adding && (
           <AdminForm
@@ -171,16 +219,6 @@ export function AdminsTab({ onError }: { onError: (err: unknown) => void }) {
             }}
           />
         )}
-      </Modal>
-      <Modal open={creatingGroup} title="Create a group" onClose={() => setCreatingGroup(false)}>
-        <CreateGroupForm
-          onCancel={() => setCreatingGroup(false)}
-          onCreated={async (name) => {
-            setCreatingGroup(false);
-            await session.reloadGroups();
-            toast(`${name} was created.`);
-          }}
-        />
       </Modal>
       <Modal open={renaming !== null} title="Rename group" onClose={() => setRenaming(null)}>
         {renaming && (
@@ -348,5 +386,45 @@ function RenameGroupForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/** A list of on/off switches for one kind of user. */
+function PermissionList<K extends string>({
+  title,
+  hint,
+  items,
+  values,
+  onChange,
+}: {
+  title: string;
+  hint: string;
+  items: readonly { key: K; name: string; hint: string }[];
+  values: Record<K, boolean>;
+  onChange: (key: K, value: boolean) => void;
+}) {
+  return (
+    <section className="mt-8">
+      <h3 className="font-hand text-3xl font-bold">{title}</h3>
+      <p className="text-sm text-ink-soft">{hint}</p>
+      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+        {items.map((item) => (
+          <li key={item.key}>
+            <label className="flex h-full cursor-pointer items-start gap-3 rounded-xl bg-well/50 px-4 py-3">
+              <input
+                type="checkbox"
+                className="mt-1 h-5 w-5 shrink-0 accent-pine"
+                checked={values[item.key]}
+                onChange={(e) => onChange(item.key, e.target.checked)}
+              />
+              <span>
+                <span className="block font-bold">{item.name}</span>
+                <span className="block text-sm text-ink-soft">{item.hint}</span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

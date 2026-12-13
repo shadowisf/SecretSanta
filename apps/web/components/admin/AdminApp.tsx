@@ -1,12 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { DEFAULT_LOOK_ID, type AdminRound, type Look, type SessionResponse } from "@santa/shared";
+import {
+  DEFAULT_LOOK_ID,
+  DEFAULT_PERMISSIONS,
+  type AdminRound,
+  type Look,
+  type SessionResponse,
+} from "@santa/shared";
 import { api, ApiError } from "@/lib/api";
 import { applyLook, useLookPolling } from "@/lib/look";
 import { TapeLabel } from "../Craft";
 import { LogOutIcon } from "../Icons";
-import { AdminsTab } from "./AdminsTab";
+import { PermissionTab } from "./PermissionTab";
 import { LoginForm } from "./LoginForm";
 import { PeopleTab } from "./PeopleTab";
 import { RoundsTab } from "./RoundsTab";
@@ -19,11 +25,9 @@ const TABS = [
   { id: "rounds", label: "Round", superOnly: false },
   { id: "people", label: "People", superOnly: false },
   { id: "theme", label: "Theme", superOnly: false },
-  { id: "admins", label: "Admins", superOnly: true },
+  { id: "permission", label: "Permission", superOnly: true },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
-
-const FILTER_KEY = "santa-admin-group";
 
 export function AdminApp() {
   const [auth, setAuth] = useState<"checking" | "in" | "out">("checking");
@@ -31,36 +35,11 @@ export function AdminApp() {
   // On the local dev server (.dev.vars DEV_AUTO_LOGIN=true) the API skips the password entirely.
   const [devAutoLogin, setDevAutoLogin] = useState(false);
   const [session, setSession] = useState<SessionResponse | null>(null);
-  // The Super Admin's group filter (remembered in this browser); null shows every group.
-  const [filter, setFilterState] = useState<string | null>(null);
-  const setFilter = (value: string | null) => {
-    setFilterState(value);
-    try {
-      if (value) localStorage.setItem(FILTER_KEY, value);
-      else localStorage.removeItem(FILTER_KEY);
-    } catch {
-      // storage blocked: the filter just isn't remembered
-    }
-    // Also as a cookie, so the server draws the admin page in that group's theme on reload.
-    document.cookie = value
-      ? `santa_group_filter=${encodeURIComponent(value)}; path=/admin; max-age=31536000; samesite=lax`
-      : "santa_group_filter=; path=/admin; max-age=0; samesite=lax";
-  };
-
   const check = useCallback(async () => {
     try {
       const fresh = await api<SessionResponse>("/admin/session");
       setDevAutoLogin(fresh.devAutoLogin);
       setSession(fresh);
-      if (fresh.role === "super") {
-        let saved: string | null = null;
-        try {
-          saved = localStorage.getItem(FILTER_KEY);
-        } catch {
-          // ignore
-        }
-        setFilterState(saved && fresh.groups.some((g) => g.id === saved) ? saved : null);
-      }
       setAuth("in");
     } catch {
       setAuth("out");
@@ -75,25 +54,23 @@ export function AdminApp() {
   // made in another tab or by another organizer shows up here too).
   const checkLook = useCallback(() => {
     if (auth !== "in") return;
-    // Admins follow their group's round; the Super Admin the filtered group's (or, with every
-    // group showing, the Default theme).
-    const group = filter ? `?group=${encodeURIComponent(filter)}` : "";
-    if (session?.role === "super" && !filter) {
+    // Admins follow their group's round; the Super Admin (who sees every group) the Default theme.
+    if (session?.role === "super") {
       api<{ looks: Look[] }>("/admin/looks")
         .then(({ looks }) => applyLook(looks.find((l) => l.id === DEFAULT_LOOK_ID) ?? null))
         .catch(() => {});
       return;
     }
     Promise.all([
-      api<{ rounds: AdminRound[] }>(`/admin/rounds${group}`),
-      api<{ looks: Look[] }>(`/admin/looks${group}`),
+      api<{ rounds: AdminRound[] }>("/admin/rounds"),
+      api<{ looks: Look[] }>("/admin/looks"),
     ])
       .then(([{ rounds }, { looks }]) => {
         const id = rounds.find((r) => r.status !== "closed")?.look ?? DEFAULT_LOOK_ID;
         applyLook(looks.find((l) => l.id === id) ?? null);
       })
       .catch(() => {});
-  }, [auth, filter, session?.role]);
+  }, [auth, session?.role]);
   useEffect(() => checkLook(), [checkLook]);
   useLookPolling(checkLook);
 
@@ -117,8 +94,10 @@ export function AdminApp() {
     role: session?.role ?? "admin",
     name: session?.name ?? "",
     groups: session?.groups ?? [],
-    filter: isSuper ? filter : null,
     reloadGroups: check,
+    // The Super Admin can do everything; admins what the Super Admin allows.
+    can: (permission) => isSuper || (session?.permissions.admin[permission] ?? false),
+    permissions: session?.permissions ?? DEFAULT_PERMISSIONS,
   };
 
   return (
@@ -132,26 +111,6 @@ export function AdminApp() {
                 {isSuper || !session ? "Santa's Workshop" : `${session.name}'s Workshop`}
               </h1>
             </div>
-            {isSuper && (
-              <div className="min-w-48">
-                <label htmlFor="group-filter" className="label">
-                  Showing
-                </label>
-                <select
-                  id="group-filter"
-                  className="field"
-                  value={filter ?? ""}
-                  onChange={(e) => setFilter(e.target.value || null)}
-                >
-                  <option value="">All groups</option>
-                  {(session?.groups ?? []).map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
             {devAutoLogin ? (
               <span
                 className="rounded-full border-2 [border-style:var(--stitch)] border-pine/40 px-4 py-1.5 text-sm font-bold text-pine"
@@ -196,12 +155,11 @@ export function AdminApp() {
             aria-labelledby={`tab-${tab}`}
             className="paper-card rounded-tl-none px-4 py-6 sm:px-8 sm:py-8"
           >
-            {/* Changing the group filter reloads the tab with that group's things. */}
-            <div className="relative" key={filter ?? "all"}>
+            <div className="relative">
               {tab === "rounds" && <RoundsTab onError={onUnauthorized} />}
               {tab === "people" && <PeopleTab onError={onUnauthorized} />}
               {tab === "theme" && <ThemeTab onError={onUnauthorized} />}
-              {tab === "admins" && isSuper && <AdminsTab onError={onUnauthorized} />}
+              {tab === "permission" && isSuper && <PermissionTab onError={onUnauthorized} />}
             </div>
           </div>
         </main>

@@ -17,7 +17,9 @@ import {
 import { api, errorMessage } from "@/lib/api";
 import { ConfirmButton } from "./ConfirmButton";
 import { CopyLinkIcon } from "./CopyLinkIcon";
-import { GroupBadge, GroupSelect, useAdminSession, useScopedPath } from "./session";
+import { Picker } from "./Picker";
+import { ThemePreview } from "./ThemePreview";
+import { GroupBadge, GroupFilter, GroupSelect, useAdminSession } from "./session";
 import {
   ArchiveIcon,
   ArrowLeftIcon,
@@ -60,7 +62,6 @@ const drawMessage = (res: DrawResponse): ActionResult => ({
 });
 
 export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
-  const scoped = useScopedPath();
   const [rounds, setRounds] = useState<AdminRound[] | undefined>(undefined);
   const [rsvps, setRsvps] = useState<AdminRsvps | null>(null);
   const [view, setView] = useState<View>({ kind: "list" });
@@ -86,7 +87,7 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
   const load = useCallback(
     async (target: View): Promise<View> => {
       try {
-        const { rounds } = await api<{ rounds: AdminRound[] }>(scoped("/admin/rounds"));
+        const { rounds } = await api<{ rounds: AdminRound[] }>("/admin/rounds");
         const round = target.kind === "round" ? rounds.find((r) => r.id === target.id) : undefined;
         setRsvps(
           round && beforeDraw(round.status)
@@ -110,7 +111,7 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
         return target;
       }
     },
-    [report, scoped],
+    [report],
   );
 
   useEffect(() => {
@@ -221,6 +222,7 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
 
       <Modal
         open={editingFromList !== null}
+        wide
         title="Edit round details"
         onClose={() => setEditingFromList(null)}
       >
@@ -244,18 +246,34 @@ export function RoundsTab({ onError }: { onError: (err: unknown) => void }) {
 }
 
 function RoundListHeader({ canCreate, onNew }: { canCreate: boolean; onNew: () => void }) {
+  const session = useAdminSession();
   return (
     <>
       <h2 className="font-hand text-4xl font-bold">Round</h2>
-      <div className="mt-4">
-        <button type="button" className="btn-primary" disabled={!canCreate} onClick={onNew}>
-          <PlusIcon />
-          New
-        </button>
-      </div>
+      <p className="mt-1 text-ink-soft">
+        Each round has a drawing day, an exchange day and its own theme. People say if they're
+        joining, then names are drawn and everyone picks a gift.
+      </p>
+      {session.can("manageRounds") && (
+        <div className="mt-4">
+          <button type="button" className="btn-primary" disabled={!canCreate} onClick={onNew}>
+            <PlusIcon />
+            New
+          </button>
+        </div>
+      )}
     </>
   );
 }
+
+const STATUS_FILTERS: { value: string; label: string }[] = [
+  { value: "", label: "All statuses" },
+  { value: "draft", label: "Draft" },
+  { value: "scheduled", label: "Scheduled" },
+  { value: "drawn", label: "Active" },
+  { value: "exchange", label: "Exchange" },
+  { value: "closed", label: "Past" },
+];
 
 function RoundList({
   rounds,
@@ -273,8 +291,21 @@ function RoundList({
   onNew: () => void;
 }) {
   const session = useAdminSession();
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [groupFilter, setGroupFilter] = useState("");
+  const query = search.trim().toLowerCase();
   // The open round first, then newest first (the API already sorts by newest).
-  const sorted = [...rounds].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)));
+  const sorted = [...rounds]
+    .sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)))
+    .filter(
+      (r) =>
+        (!status || r.status === status) &&
+        (!groupFilter || r.groupId === groupFilter) &&
+        (!query ||
+          roundName(r.label).toLowerCase().includes(query) ||
+          r.theme.toLowerCase().includes(query)),
+    );
 
   return (
     <>
@@ -286,10 +317,38 @@ function RoundList({
         </p>
       )}
 
-      {sorted.length === 0 ? (
+      {rounds.length > 0 && (
+        <div className="mt-5 flex flex-wrap gap-2">
+          <input
+            type="search"
+            className="field max-w-xs flex-1"
+            placeholder="Search rounds…"
+            aria-label="Search rounds"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            aria-label="Filter by status"
+            className="field w-auto"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            {STATUS_FILTERS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+          <GroupFilter value={groupFilter} onChange={setGroupFilter} />
+        </div>
+      )}
+
+      {rounds.length === 0 ? (
         <p className="font-hand mt-10 text-center text-3xl text-ink-soft">
           No rounds yet. Start your first one!
         </p>
+      ) : sorted.length === 0 ? (
+        <p className="mt-6 text-ink-soft">No rounds match.</p>
       ) : (
         <ul className="mt-5 space-y-3">
           {sorted.map((r) => (
@@ -333,7 +392,7 @@ function RoundList({
                   <StatusTag round={r} />
                 </span>
               </button>
-              {r.status === "closed" ? (
+              {r.status === "closed" || !session.can("manageRounds") ? (
                 // Keeps the badge and trash lined up with rows that have a pencil.
                 <span aria-hidden="true" className="min-w-9" />
               ) : (
@@ -347,7 +406,9 @@ function RoundList({
                   <PencilIcon className="h-5 w-5" />
                 </button>
               )}
-              <DeleteRoundButton round={r} onConfirm={() => onDelete(r)} />
+              {session.can("deleteRounds") && (
+                <DeleteRoundButton round={r} onConfirm={() => onDelete(r)} />
+              )}
             </li>
           ))}
         </ul>
@@ -417,6 +478,7 @@ function RoundDetail({
   assignments: AdminAssignment[];
   act: (fn: () => Promise<ActionResult>) => Promise<void>;
 }) {
+  const session = useAdminSession();
   const [editing, setEditing] = useState(false);
   // The gift photo being looked at (organizers see them as they come in).
   const [photoOf, setPhotoOf] = useState<AdminAssignment | null>(null);
@@ -437,7 +499,7 @@ function RoundDetail({
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {round.status !== "closed" && (
+          {round.status !== "closed" && session.can("manageRounds") && (
             <button
               type="button"
               className="btn-ghost min-h-9 px-4 py-1 text-sm"
@@ -446,7 +508,7 @@ function RoundDetail({
               <PencilIcon /> Edit details
             </button>
           )}
-          {round.status === "drawn" && (
+          {round.status === "drawn" && session.can("drawRounds") && (
             <ConfirmButton
               className="btn-ghost min-h-9 px-4 py-1 text-sm"
               question="Turn it back into a draft?"
@@ -480,7 +542,7 @@ function RoundDetail({
               Mark as draft
             </ConfirmButton>
           )}
-          {isLive(round.status) && (
+          {isLive(round.status) && session.can("drawRounds") && (
             <ConfirmButton
               // Styled like "Delete round": it ends the round for everyone.
               className="btn-ghost min-h-9 px-4 py-1 text-sm text-berry"
@@ -499,7 +561,9 @@ function RoundDetail({
               Close round
             </ConfirmButton>
           )}
-          <DeleteRoundButton round={round} onConfirm={deleteRound} withText />
+          {session.can("deleteRounds") && (
+            <DeleteRoundButton round={round} onConfirm={deleteRound} withText />
+          )}
         </div>
       </div>
 
@@ -511,18 +575,19 @@ function RoundDetail({
         {photoOf && (
           <>
             <p className="text-ink-soft">
-              For {photoOf.receiver.name}. Everyone sees the photos from the exchange day on.
+              {photoOf.receiver ? `For ${photoOf.receiver.name}. ` : ""}Everyone sees the photos
+              from the exchange day on.
             </p>
             <img
               src={`/api/santa/admin/rounds/${round.id}/photos/${photoOf.giver.id}`}
-              alt={`${photoOf.giver.name}'s gift for ${photoOf.receiver.name}`}
+              alt={`${photoOf.giver.name}'s gift`}
               className="mt-4 max-h-[60vh] w-full rounded-xl object-contain"
             />
           </>
         )}
       </Modal>
 
-      <Modal open={editing} title="Edit round details" onClose={() => setEditing(false)}>
+      <Modal open={editing} wide title="Edit round details" onClose={() => setEditing(false)}>
         <EditRound
           round={round}
           onCancel={() => setEditing(false)}
@@ -604,52 +669,55 @@ function RoundDetail({
                       : "hasn't picked yet"}
                 </span>
                 {/* Only people who've picked can be marked: their link then shows the parcels again. */}
-                {isLive(round.status) && (a.pickedAt || a.redrawMarked) && (
-                  <button
-                    type="button"
-                    aria-pressed={a.redrawMarked}
-                    title={
-                      a.redrawMarked
-                        ? `${a.giver.name}'s link shows the parcels again. Click to cancel.`
-                        : `Let ${a.giver.name} pick again (swapping with someone who hasn't picked)`
-                    }
-                    onClick={() =>
-                      act(async () => {
-                        await api(`/admin/rounds/${round.id}/assignments/${a.giver.id}`, {
-                          method: "PATCH",
-                          body: { marked: !a.redrawMarked },
-                        });
-                        return {
-                          message: a.redrawMarked
-                            ? `Redraw cancelled for ${a.giver.name}.`
-                            : `${a.giver.name} is marked for a redraw: their link shows the parcels again.`,
-                        };
-                      })
-                    }
-                    className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                      a.redrawMarked
-                        ? "bg-mustard text-on-highlight hover:bg-mustard/80"
-                        : "border-2 border-ink/20 text-ink-soft hover:border-ink/40 hover:text-ink"
-                    }`}
-                  >
-                    <RefreshIcon className="h-3.5 w-3.5" />
-                    {a.redrawMarked ? "Marked for redraw" : "Mark for redraw"}
-                  </button>
-                )}
+                {isLive(round.status) &&
+                  session.can("drawRounds") &&
+                  (a.pickedAt || a.redrawMarked) && (
+                    <button
+                      type="button"
+                      aria-pressed={a.redrawMarked}
+                      title={
+                        a.redrawMarked
+                          ? `${a.giver.name}'s link shows the parcels again. Click to cancel.`
+                          : `Let ${a.giver.name} pick again (swapping with someone who hasn't picked)`
+                      }
+                      onClick={() =>
+                        act(async () => {
+                          await api(`/admin/rounds/${round.id}/assignments/${a.giver.id}`, {
+                            method: "PATCH",
+                            body: { marked: !a.redrawMarked },
+                          });
+                          return {
+                            message: a.redrawMarked
+                              ? `Redraw cancelled for ${a.giver.name}.`
+                              : `${a.giver.name} is marked for a redraw: their link shows the parcels again.`,
+                          };
+                        })
+                      }
+                      className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                        a.redrawMarked
+                          ? "bg-mustard text-on-highlight hover:bg-mustard/80"
+                          : "border-2 border-ink/20 text-ink-soft hover:border-ink/40 hover:text-ink"
+                      }`}
+                    >
+                      <RefreshIcon className="h-3.5 w-3.5" />
+                      {a.redrawMarked ? "Marked for redraw" : "Mark for redraw"}
+                    </button>
+                  )}
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      {!beforeDraw(round.status) && (
+      {/* Only for those allowed to see matches (the API leaves giftees out otherwise). */}
+      {!beforeDraw(round.status) && assignments.every((a) => a.receiver) && (
         <section className="mt-8">
           <h3 className="font-hand mb-3 text-3xl font-bold">Who got who</h3>
           <WhoGotWho assignments={assignments} />
         </section>
       )}
 
-      {isLive(round.status) && (
+      {isLive(round.status) && session.can("drawRounds") && (
         <section className="mt-8 flex flex-wrap items-center gap-3">
           {round.pickedCount === 0 ? (
             <ConfirmButton
@@ -751,6 +819,7 @@ function DraftPanel({
   rsvps: AdminRsvps;
   act: (fn: () => Promise<ActionResult>) => Promise<void>;
 }) {
+  const session = useAdminSession();
   const joining = rsvps.joining.length;
   const scheduled = round.status === "scheduled";
   const groups: [string, React.ReactNode, AdminRsvps["joining"]][] = [
@@ -819,7 +888,9 @@ function DraftPanel({
             least {MIN_PARTICIPANTS} people are joining.
           </p>
         )}
-        <div className="mt-4 flex flex-wrap justify-center gap-3">
+        <div
+          className={`mt-4 flex-wrap justify-center gap-3 ${session.can("drawRounds") ? "flex" : "hidden"}`}
+        >
           {scheduled ? (
             <button
               type="button"
@@ -939,6 +1010,7 @@ function RoundForm({
   // Every round has its own theme; any theme can be used by any group.
   const [look, setLook] = useState(initial?.look ?? "");
   const [looks, setLooks] = useState<Look[]>([]);
+  const [hoverLook, setHoverLook] = useState<string | null>(null);
   useEffect(() => {
     api<{ looks: Look[] }>("/admin/looks")
       .then(({ looks }) => setLooks(looks))
@@ -969,80 +1041,72 @@ function RoundForm({
         setSaving(false);
       }}
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="round-draw-date" className="label">
-            Drawing day
-          </label>
-          <input
-            id="round-draw-date"
-            type="date"
-            className="field"
-            required={!alreadyDrawn}
-            max={exchangeDate || undefined}
-            value={drawDate}
-            onChange={(e) => setDrawDate(e.target.value)}
-            aria-describedby="round-draw-date-help"
-          />
-          {!alreadyDrawn && (
-            <p id="round-draw-date-help" className="mt-1 text-xs text-ink-soft">
-              Until then, links show &ldquo;coming soon&rdquo; and people say if they're joining.
-            </p>
-          )}
-        </div>
-        <div>
-          <label htmlFor="round-date" className="label">
-            Exchange day
-          </label>
-          <input
-            id="round-date"
-            type="date"
-            className="field"
-            required
-            min={drawDate || undefined}
-            value={exchangeDate}
-            onChange={(e) => setExchangeDate(e.target.value)}
-          />
-        </div>
-        {!initial && session.role === "super" && (
-          <div className="sm:col-span-2">
-            <GroupSelect id="round-group" value={groupId} onChange={setGroupId} />
+      <div className="grid gap-6 md:grid-cols-[1fr_15rem]">
+        <div className="grid content-start gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="round-draw-date" className="label">
+              Drawing day
+            </label>
+            <input
+              id="round-draw-date"
+              type="date"
+              className="field"
+              required={!alreadyDrawn}
+              max={exchangeDate || undefined}
+              value={drawDate}
+              onChange={(e) => setDrawDate(e.target.value)}
+              aria-describedby="round-draw-date-help"
+            />
+            {!alreadyDrawn && (
+              <p id="round-draw-date-help" className="mt-1 text-xs text-ink-soft">
+                Until then, links show &ldquo;coming soon&rdquo; and people say if they're joining.
+              </p>
+            )}
           </div>
-        )}
-        <div>
-          <label htmlFor="round-theme" className="label">
-            Theme
-          </label>
-          <select
-            id="round-theme"
-            className="field"
-            required
-            value={look}
-            disabled={looks.length === 0}
-            onChange={(e) => setLook(e.target.value)}
-          >
-            <option value="" disabled>
-              Choose a theme…
-            </option>
-            {looks.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
+          <div>
+            <label htmlFor="round-date" className="label">
+              Exchange day
+            </label>
+            <input
+              id="round-date"
+              type="date"
+              className="field"
+              required
+              min={drawDate || undefined}
+              value={exchangeDate}
+              onChange={(e) => setExchangeDate(e.target.value)}
+            />
+          </div>
+          {!initial && session.role === "super" && (
+            <div className="sm:col-span-2">
+              <GroupSelect id="round-group" value={groupId} onChange={setGroupId} />
+            </div>
+          )}
+          <div>
+            <Picker
+              id="round-theme"
+              label="Theme"
+              value={look}
+              options={looks.map((l) => ({ key: l.id, name: l.name }))}
+              onChange={setLook}
+              onPreview={setHoverLook}
+            />
+          </div>
+          <div>
+            <label htmlFor="round-budget" className="label">
+              Budget
+            </label>
+            <input
+              id="round-budget"
+              className="field"
+              maxLength={80}
+              value={budget}
+              onChange={(e) => setBudget(e.target.value)}
+            />
+          </div>
         </div>
-        <div>
-          <label htmlFor="round-budget" className="label">
-            Budget
-          </label>
-          <input
-            id="round-budget"
-            className="field"
-            maxLength={80}
-            value={budget}
-            onChange={(e) => setBudget(e.target.value)}
-          />
-        </div>
+        {/* The chosen theme (or the one being hovered in the dropdown), as people will see it. */}
+        <ThemePreview look={looks.find((l) => l.id === (hoverLook ?? look)) ?? null} />
       </div>
       <p className="mt-4 text-ink-soft" aria-live="polite">
         {label ? (
@@ -1061,7 +1125,7 @@ function RoundForm({
             Cancel
           </button>
         )}
-        <button type="submit" className="btn-primary" disabled={saving}>
+        <button type="submit" className="btn-primary" disabled={saving || !look}>
           {initial ? <CheckIcon /> : <PlusIcon />}
           {saving ? "Saving…" : submitLabel}
         </button>

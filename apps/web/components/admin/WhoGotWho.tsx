@@ -43,8 +43,8 @@ export function WhoGotWho({ assignments }: { assignments: AdminAssignment[] }) {
               </td>
               <td className="px-4 py-2">
                 <span className="flex items-center gap-2 font-semibold">
-                  <Dot color={a.receiver.color} />
-                  {a.receiver.name}
+                  <Dot color={a.receiver?.color ?? null} />
+                  {a.receiver?.name ?? "Hidden"}
                 </span>
               </td>
             </tr>

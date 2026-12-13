@@ -9,12 +9,9 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminPage() {
-  // Drawn in the signed-in admin's group theme (the Super Admin's filtered group, if any).
+  // Drawn in the signed-in admin's group theme (the Super Admin, who sees every group: Default).
   const jar = await cookies();
-  const look = await getCurrentLook({
-    cookie: jar.toString(),
-    group: jar.get("santa_group_filter")?.value,
-  });
+  const look = await getCurrentLook({ cookie: jar.toString() });
   return (
     <ThemedPage look={look}>
       <AdminApp />

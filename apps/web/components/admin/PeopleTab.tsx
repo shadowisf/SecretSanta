@@ -14,7 +14,7 @@ import {
   UsersIcon,
 } from "../Icons";
 import { CreateGroupForm } from "./CreateGroupForm";
-import { GroupBadge, useAdminSession, useScopedPath } from "./session";
+import { GroupBadge, GroupFilter, useAdminSession } from "./session";
 import { Modal } from "./Modal";
 import { useToast } from "./Toast";
 import { PersonDetail } from "./PersonDetail";
@@ -27,7 +27,6 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
   const [adding, setAdding] = useState(false);
   const [creatingGroup, setCreatingGroup] = useState(false);
   const session = useAdminSession();
-  const scoped = useScopedPath();
   // The person whose page is open, if any.
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -41,11 +40,11 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
 
   const load = useCallback(async () => {
     try {
-      setPeople((await api<{ people: AdminPerson[] }>(scoped("/admin/people"))).people);
+      setPeople((await api<{ people: AdminPerson[] }>("/admin/people")).people);
     } catch (err) {
       report(err);
     }
-  }, [report, scoped]);
+  }, [report]);
 
   useEffect(() => {
     void load();
@@ -124,6 +123,16 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
   }
 
   const activeCount = people?.filter((p) => p.active).length ?? 0;
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [groupFilter, setGroupFilter] = useState("");
+  const query = search.trim().toLowerCase();
+  const shown = (people ?? []).filter(
+    (p) =>
+      (!status || (status === "active" ? p.active : !p.active)) &&
+      (!groupFilter || p.groupId === groupFilter) &&
+      (!query || p.name.toLowerCase().includes(query)),
+  );
   const selected = people?.find((p) => p.id === selectedId);
 
   if (selected) {
@@ -163,10 +172,12 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
         </p>
       )}
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" className="btn-primary" onClick={() => setAdding(true)}>
-          <PlusIcon />
-          Add
-        </button>
+        {session.can("managePeople") && (
+          <button type="button" className="btn-primary" onClick={() => setAdding(true)}>
+            <PlusIcon />
+            Add
+          </button>
+        )}
         {session.role === "super" && (
           <button type="button" className="btn-ghost" onClick={() => setCreatingGroup(true)}>
             <UsersIcon />
@@ -209,21 +220,45 @@ export function PeopleTab({ onError }: { onError: (err: unknown) => void }) {
           No one here yet. Tap Add to start your list.
         </p>
       ) : (
-        <ul className="mt-6 divide-y-2 *:[border-style:var(--stitch)] divide-ink/10">
-          {people.map((p) => (
-            <PersonRow
-              key={p.id}
-              person={p}
-              onSave={(changes) => update(p.id, changes)}
-              onRotate={() => rotate(p.id)}
-              onDelete={async () => void (await remove(p.id))}
-              onOpen={() => {
-                setError("");
-                setSelectedId(p.id);
-              }}
+        <>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <input
+              type="search"
+              className="field max-w-xs flex-1"
+              placeholder="Search people…"
+              aria-label="Search people"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
             />
-          ))}
-        </ul>
+            <select
+              aria-label="Filter by status"
+              className="field w-auto"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="">Everyone</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+            <GroupFilter value={groupFilter} onChange={setGroupFilter} />
+          </div>
+          {shown.length === 0 && <p className="mt-6 text-ink-soft">No one matches.</p>}
+          <ul className="mt-4 divide-y-2 *:[border-style:var(--stitch)] divide-ink/10">
+            {shown.map((p) => (
+              <PersonRow
+                key={p.id}
+                person={p}
+                onSave={(changes) => update(p.id, changes)}
+                onRotate={() => rotate(p.id)}
+                onDelete={async () => void (await remove(p.id))}
+                onOpen={() => {
+                  setError("");
+                  setSelectedId(p.id);
+                }}
+              />
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );
@@ -243,6 +278,7 @@ function PersonRow({
   onRotate: () => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
+  const session = useAdminSession();
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [manualLink, setManualLink] = useState<string | null>(null);
@@ -278,15 +314,17 @@ function PersonRow({
           {person.name}
         </button>
         <GroupBadge groupId={person.groupId} />
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          aria-label={`Edit ${person.name}`}
-          title="Edit"
-          className="shrink-0 rounded-lg p-2 text-ink-soft hover:bg-ink/5 hover:text-ink"
-        >
-          <PencilIcon />
-        </button>
+        {session.can("managePeople") && (
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            aria-label={`Edit ${person.name}`}
+            title="Edit"
+            className="shrink-0 rounded-lg p-2 text-ink-soft hover:bg-ink/5 hover:text-ink"
+          >
+            <PencilIcon />
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -299,28 +337,32 @@ function PersonRow({
           {copied ? <CheckIcon /> : <CopyIcon />}
           {copied ? "Copied" : "Copy link"}
         </button>
-        <ConfirmButton
-          className="btn-ghost min-h-9 px-4 py-1 text-sm"
-          question={`New link for ${person.name}?`}
-          detail="Their current link stops working straight away, so you'll need to send them the new one."
-          confirmLabel="Make new link"
-          confirmIcon={<RefreshIcon />}
-          onConfirm={onRotate}
-        >
-          <RefreshIcon />
-          New link
-        </ConfirmButton>
-        <ConfirmButton
-          className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-berry hover:bg-berry/10"
-          ariaLabel={`Delete ${person.name}`}
-          question={`Delete ${person.name}?`}
-          detail="This removes them for good. People who were part of a draw can't be deleted; deactivate them instead."
-          confirmLabel="Delete"
-          confirmIcon={<TrashIcon />}
-          onConfirm={onDelete}
-        >
-          <TrashIcon />
-        </ConfirmButton>
+        {session.can("managePeople") && (
+          <ConfirmButton
+            className="btn-ghost min-h-9 px-4 py-1 text-sm"
+            question={`New link for ${person.name}?`}
+            detail="Their current link stops working straight away, so you'll need to send them the new one."
+            confirmLabel="Make new link"
+            confirmIcon={<RefreshIcon />}
+            onConfirm={onRotate}
+          >
+            <RefreshIcon />
+            New link
+          </ConfirmButton>
+        )}
+        {session.can("deletePeople") && (
+          <ConfirmButton
+            className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-berry hover:bg-berry/10"
+            ariaLabel={`Delete ${person.name}`}
+            question={`Delete ${person.name}?`}
+            detail="This removes them for good. People who were part of a draw can't be deleted; deactivate them instead."
+            confirmLabel="Delete"
+            confirmIcon={<TrashIcon />}
+            onConfirm={onDelete}
+          >
+            <TrashIcon />
+          </ConfirmButton>
+        )}
       </div>
       <Modal open={editing} title={`Edit ${person.name}`} onClose={() => setEditing(false)}>
         <PersonForm

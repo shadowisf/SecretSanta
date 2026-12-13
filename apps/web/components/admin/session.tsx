@@ -1,40 +1,38 @@
 "use client";
 
-import { createContext, useCallback, useContext } from "react";
-import type { Group } from "@santa/shared";
+import { createContext, useContext } from "react";
+import {
+  DEFAULT_PERMISSIONS,
+  type AdminPermission,
+  type Group,
+  type Permissions,
+} from "@santa/shared";
 
-/** Who's signed in to the admin, and (for the Super Admin) which group they're looking at. */
+/** Who's signed in to the admin, what they can see, and what they're allowed to do. */
 export interface AdminSession {
   role: "super" | "admin";
   name: string;
   /** The groups this person can see (all of them for the Super Admin). */
   groups: Group[];
-  /** The Super Admin's group filter: null shows every group. Admins always see only theirs. */
-  filter: string | null;
-  /** Fetches the groups again (after creating one). */
+  /** Fetches the groups (and permissions) again, e.g. after creating a group. */
   reloadGroups: () => Promise<void>;
+  /** Whether the signed-in person may do this (always, for the Super Admin). */
+  can: (permission: AdminPermission) => boolean;
+  /** What admins and givers may do (for the Permission tab). */
+  permissions: Permissions;
 }
 
 const SessionContext = createContext<AdminSession>({
   role: "admin",
   name: "",
   groups: [],
-  filter: null,
   reloadGroups: async () => {},
+  can: () => false,
+  permissions: DEFAULT_PERMISSIONS,
 });
 
 export const AdminSessionProvider = SessionContext.Provider;
 export const useAdminSession = () => useContext(SessionContext);
-
-/** Adds the Super Admin's group filter to an admin API path (admins are scoped by the server). */
-export function useScopedPath() {
-  const { filter } = useAdminSession();
-  return useCallback(
-    (path: string) =>
-      filter ? `${path}${path.includes("?") ? "&" : "?"}group=${encodeURIComponent(filter)}` : path,
-    [filter],
-  );
-}
 
 /** The group a person or round belongs to, shown to the Super Admin (admins only see theirs). */
 export function GroupBadge({ groupId }: { groupId: string }) {
@@ -85,5 +83,32 @@ export function GroupSelect({
         ))}
       </select>
     </div>
+  );
+}
+
+/** "All groups" or one group: a list filter for the Super Admin (admins only have their own). */
+export function GroupFilter({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { role, groups } = useAdminSession();
+  if (role !== "super") return null;
+  return (
+    <select
+      aria-label="Filter by group"
+      className="field w-auto"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">All groups</option>
+      {groups.map((g) => (
+        <option key={g.id} value={g.id}>
+          {g.name}
+        </option>
+      ))}
+    </select>
   );
 }

@@ -29,6 +29,7 @@ import { ConfirmButton } from "./ConfirmButton";
 import { Modal } from "./Modal";
 import { PersonForm, type PersonChanges } from "./PersonForm";
 import { Sep } from "../Sep";
+import { useAdminSession } from "./session";
 import { beforeDraw, ROUND_STATUS } from "./status";
 
 const STATUS = ROUND_STATUS;
@@ -49,6 +50,7 @@ export function PersonDetail({
   onDelete: () => Promise<void>;
   onError: (err: unknown) => void;
 }) {
+  const session = useAdminSession();
   const [detail, setDetail] = useState<AdminPersonDetail | null>(null);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
@@ -106,40 +108,46 @@ export function PersonDetail({
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <button
-          type="button"
-          className="btn-ghost min-h-9 px-4 py-1 text-sm"
-          onClick={() => setEditing(true)}
-        >
-          <PencilIcon />
-          Edit details
-        </button>
+        {session.can("managePeople") && (
+          <button
+            type="button"
+            className="btn-ghost min-h-9 px-4 py-1 text-sm"
+            onClick={() => setEditing(true)}
+          >
+            <PencilIcon />
+            Edit details
+          </button>
+        )}
         <button type="button" className="btn-pine min-h-9 px-4 py-1 text-sm" onClick={copyLink}>
           {copied ? <CheckIcon /> : <CopyIcon />}
           {copied ? "Copied" : "Copy link"}
         </button>
-        <ConfirmButton
-          className="btn-ghost min-h-9 px-4 py-1 text-sm"
-          question={`New link for ${person.name}?`}
-          detail="Their current link stops working straight away, so you'll need to send them the new one."
-          confirmLabel="Make new link"
-          confirmIcon={<RefreshIcon />}
-          onConfirm={onRotate}
-        >
-          <RefreshIcon />
-          New link
-        </ConfirmButton>
-        <ConfirmButton
-          className="btn-ghost min-h-9 px-4 py-1 text-sm text-berry"
-          question={`Delete ${person.name}?`}
-          detail="This removes them for good. People who were part of a draw can't be deleted; deactivate them instead."
-          confirmLabel="Delete"
-          confirmIcon={<TrashIcon />}
-          onConfirm={onDelete}
-        >
-          <TrashIcon />
-          Delete
-        </ConfirmButton>
+        {session.can("managePeople") && (
+          <ConfirmButton
+            className="btn-ghost min-h-9 px-4 py-1 text-sm"
+            question={`New link for ${person.name}?`}
+            detail="Their current link stops working straight away, so you'll need to send them the new one."
+            confirmLabel="Make new link"
+            confirmIcon={<RefreshIcon />}
+            onConfirm={onRotate}
+          >
+            <RefreshIcon />
+            New link
+          </ConfirmButton>
+        )}
+        {session.can("deletePeople") && (
+          <ConfirmButton
+            className="btn-ghost min-h-9 px-4 py-1 text-sm text-berry"
+            question={`Delete ${person.name}?`}
+            detail="This removes them for good. People who were part of a draw can't be deleted; deactivate them instead."
+            confirmLabel="Delete"
+            confirmIcon={<TrashIcon />}
+            onConfirm={onDelete}
+          >
+            <TrashIcon />
+            Delete
+          </ConfirmButton>
+        )}
       </div>
 
       <Modal open={editing} title={`Edit ${person.name}`} onClose={() => setEditing(false)}>

@@ -20,16 +20,13 @@ import {
 } from "@santa/shared";
 import { api, errorMessage } from "@/lib/api";
 import { applyLook, fontStack, LookContext, lookStyle } from "@/lib/look";
-import { CheckCircleIcon, CheckIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from "../Icons";
-import { Bullet } from "../Bullet";
-import { PaperCard, TapeLabel } from "../Craft";
-import { GiftTag } from "../GiftTag";
+import { CheckIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from "../Icons";
 import { ParcelArt } from "../ParcelArt";
-import { Snowfall } from "../Snowfall";
 import { ConfirmButton } from "./ConfirmButton";
+import { ThemePreview } from "./ThemePreview";
 import { Picker } from "./Picker";
 import { Modal } from "./Modal";
-import { useScopedPath } from "./session";
+import { useAdminSession } from "./session";
 import { useToast } from "./Toast";
 
 const isOpen = (r: AdminRound) => r.status !== "closed";
@@ -49,12 +46,10 @@ const COLOR_FIELDS: { key: keyof LookColors; label: string }[] = [
  * round's.
  */
 export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
-  const scoped = useScopedPath();
+  const session = useAdminSession();
   const toast = useToast();
   const [rounds, setRounds] = useState<AdminRound[] | null>(null);
   const [looks, setLooks] = useState<Look[] | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState("");
   // The look being edited ("new" for a new one).
   const [editing, setEditing] = useState<Look | "new" | null>(null);
@@ -62,50 +57,31 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
   const load = useCallback(async () => {
     try {
       const [{ rounds }, { looks }] = await Promise.all([
-        api<{ rounds: AdminRound[] }>(scoped("/admin/rounds")),
-        api<{ looks: Look[] }>(scoped("/admin/looks")),
+        api<{ rounds: AdminRound[] }>("/admin/rounds"),
+        api<{ looks: Look[] }>("/admin/looks"),
       ]);
       // The open round first, then newest first.
       const sorted = [...rounds].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)));
       setRounds(sorted);
       setLooks(looks);
-      setSelectedId((id) => id ?? sorted[0]?.id ?? null);
       return { rounds: sorted, looks };
     } catch (err) {
       onError(err);
       setError(errorMessage(err));
       return null;
     }
-  }, [onError, scoped]);
+  }, [onError]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const selected = rounds?.find((r) => r.id === selectedId);
   const openRound = rounds?.find(isOpen);
 
   /** Restyles this dashboard if the open round's look is involved. */
   function refreshOwnLook(nextRounds: AdminRound[], nextLooks: Look[]) {
     const id = nextRounds.find(isOpen)?.look ?? DEFAULT_LOOK_ID;
     applyLook(nextLooks.find((l) => l.id === id) ?? null);
-  }
-
-  async function choose(look: Look) {
-    if (!selected || look.id === selected.look) return;
-    setSaving(look.id);
-    setError("");
-    try {
-      await api(`/admin/rounds/${selected.id}`, { method: "PATCH", body: { look: look.id } });
-      const next = rounds!.map((r) => (r.id === selected.id ? { ...r, look: look.id } : r));
-      setRounds(next);
-      refreshOwnLook(next, looks!);
-      toast(`${roundName(selected.label)} now uses ${look.name}.`);
-    } catch (err) {
-      onError(err);
-      setError(errorMessage(err));
-    }
-    setSaving(null);
   }
 
   async function save(input: LookInput) {
@@ -147,19 +123,19 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
 
   return (
     <div>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="font-hand text-4xl font-bold">Theme</h2>
-          <p className="mt-1 text-ink-soft">
-            Each round has its own theme. Participants' links show their round's, and this dashboard
-            follows the open round.
-          </p>
+      <h2 className="font-hand text-4xl font-bold">Theme</h2>
+      <p className="mt-1 text-ink-soft">
+        Themes are shared by every group. Each round picks its own when you create or edit it, and
+        participants' links show their round's theme.
+      </p>
+      {session.can("manageThemes") && (
+        <div className="mt-4">
+          <button type="button" className="btn-primary" onClick={() => setEditing("new")}>
+            <PlusIcon />
+            New
+          </button>
         </div>
-        <button type="button" className="btn-primary" onClick={() => setEditing("new")}>
-          <PlusIcon />
-          New theme
-        </button>
-      </div>
+      )}
 
       {error && (
         <p role="alert" className="mt-4 rounded-xl bg-berry/10 px-4 py-2 font-bold text-berry">
@@ -171,80 +147,53 @@ export function ThemeTab({ onError }: { onError: (err: unknown) => void }) {
         !error && <p className="mt-6 text-ink-soft">Loading…</p>
       ) : (
         <>
-          {rounds.length > 0 ? (
-            <div className="mt-5 max-w-sm">
-              <label htmlFor="theme-round" className="label">
-                Round
-              </label>
-              <select
-                id="theme-round"
-                className="field"
-                value={selectedId ?? ""}
-                onChange={(e) => setSelectedId(e.target.value)}
-              >
-                {rounds.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {roundName(r.label)}
-                    {isOpen(r) ? " (current)" : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : (
-            <p className="mt-5 text-ink-soft">
-              Create a round to give it a theme. You can still add and edit themes now.
-            </p>
-          )}
-
           <ul className="mt-6 grid gap-4 sm:grid-cols-2">
             {looks.map((look) => {
-              const active = selected?.look === look.id;
               const usedBy = rounds.filter((r) => r.look === look.id);
+              // Admins may delete only their own group's themes (the API checks this too).
+              const mayDelete =
+                look.id !== DEFAULT_LOOK_ID &&
+                session.can("deleteThemes") &&
+                (session.role === "super" || look.groupId === session.groups[0]?.id);
               return (
                 <li
                   key={look.id}
-                  className={`relative rounded-2xl border-2 p-3 transition ${
-                    active ? "border-pine bg-pine/10" : "border-ink/15 hover:border-ink/35"
-                  }`}
+                  className="relative rounded-2xl border-2 border-ink/15 p-3 transition hover:border-ink/35"
                 >
-                  <button
-                    type="button"
-                    onClick={() => choose(look)}
-                    disabled={!selected || saving !== null}
-                    aria-pressed={active}
-                    aria-label={
-                      selected ? `Use ${look.name} for ${roundName(selected.label)}` : look.name
-                    }
-                    // Stretched over the whole card (see ::after), so clicking anywhere on it picks the theme.
-                    className="block w-full text-left after:absolute after:inset-0 after:rounded-2xl after:content-[''] disabled:cursor-default"
-                  >
+                  {session.can("manageThemes") ? (
+                    <button
+                      type="button"
+                      onClick={() => setEditing(look)}
+                      aria-label={`Edit ${look.name}`}
+                      // Stretched over the whole card (see ::after): clicking anywhere edits it.
+                      className="block w-full text-left after:absolute after:inset-0 after:rounded-2xl after:content-['']"
+                    >
+                      <LookSwatch look={look} />
+                    </button>
+                  ) : (
                     <LookSwatch look={look} />
-                  </button>
+                  )}
                   <div className="mt-3 flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="flex items-center gap-2 font-bold">
-                        {look.name}
-                        {active && <CheckCircleIcon className="h-5 w-5 text-pine" />}
-                        {saving === look.id && (
-                          <span className="text-sm font-normal text-ink-soft">Saving…</span>
-                        )}
-                      </p>
+                      <p className="flex items-center gap-2 font-bold">{look.name}</p>
                       {look.blurb && <p className="mt-0.5 text-sm text-ink-soft">{look.blurb}</p>}
                       <p className="mt-0.5 text-xs font-bold text-ink-soft">
                         by {look.author ?? "Santa"}
                       </p>
                     </div>
                     <div className="relative z-10 flex shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setEditing(look)}
-                        aria-label={`Edit ${look.name}`}
-                        title={`Edit ${look.name}`}
-                        className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-ink-soft hover:bg-ink/5 hover:text-ink"
-                      >
-                        <PencilIcon className="h-5 w-5" />
-                      </button>
-                      {look.id !== DEFAULT_LOOK_ID && (
+                      {session.can("manageThemes") && (
+                        <button
+                          type="button"
+                          onClick={() => setEditing(look)}
+                          aria-label={`Edit ${look.name}`}
+                          title={`Edit ${look.name}`}
+                          className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-ink-soft hover:bg-ink/5 hover:text-ink"
+                        >
+                          <PencilIcon className="h-5 w-5" />
+                        </button>
+                      )}
+                      {mayDelete && (
                         <ConfirmButton
                           className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-berry hover:bg-berry/10"
                           ariaLabel={`Delete ${look.name}`}
@@ -577,60 +526,12 @@ function LookForm({
           </fieldset>
         </div>
 
-        {/* Live preview, styled only inside this box. Pinned while the form scrolls, so hovering an
-            option anywhere shows it here. */}
-        <div className="self-start md:sticky md:top-0">
-          <p className="label">Preview</p>
-          <LookContext.Provider value={preview}>
-            <div
-              className="relative overflow-hidden rounded-2xl bg-kraft p-4 text-ink"
-              style={validColors ? lookStyle(preview) : {}}
-            >
-              <Snowfall contained />
-              <div className="mx-auto grid w-40 grid-cols-2 gap-1">
-                {[0, 1, 2, 3].map((v) => (
-                  <div
-                    key={v}
-                    style={{
-                      rotate: preview.touches.giftTilt ? `${[-4, 3, -2, 5][v]}deg` : "0deg",
-                    }}
-                  >
-                    <ParcelArt variant={v} />
-                  </div>
-                ))}
-              </div>
-              <div className="mx-auto mt-3 w-36">
-                <GiftTag name="Les" color={null} />
-              </div>
-              <PaperCard
-                as="div"
-                className="mt-6 px-4 pt-6 pb-4 text-center"
-                tape="var(--color-berry)"
-                tilt={-1}
-              >
-                <TapeLabel>Secret Santa</TapeLabel>
-                <p className="font-hand mt-2 text-2xl leading-tight font-bold text-berry">
-                  {preview.ideasTitle || draft.name || "Your theme"}
-                </p>
-                <p className="mt-1 font-body text-sm text-ink-soft">
-                  {preview.ideasIntro || "One holds your giftee's name."}
-                </p>
-                <p className="mt-3 flex items-start gap-2 rounded-lg border-2 [border-style:var(--stitch)] border-ink/20 bg-well/50 px-3 py-2 text-left text-sm font-semibold">
-                  <Bullet color="var(--color-berry)" className="h-5 w-5 shrink-0" />
-                  {preview.ideas[0] ?? "A gift idea"}
-                </p>
-                <div className="mt-3 flex justify-center gap-2">
-                  <span className="rounded-lg bg-berry px-3 py-1 text-sm font-bold text-on-accent">
-                    Join
-                  </span>
-                  <span className="rounded-lg bg-pine px-3 py-1 text-sm font-bold text-on-accent">
-                    Skip
-                  </span>
-                </div>
-              </PaperCard>
-            </div>
-          </LookContext.Provider>
-        </div>
+        {/* Pinned while the form scrolls, so hovering an option anywhere shows it here. */}
+        <ThemePreview
+          look={preview}
+          title={preview.ideasTitle || draft.name}
+          styled={validColors}
+        />
       </div>
 
       {error && (
